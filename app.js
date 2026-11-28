@@ -7941,6 +7941,31 @@
   // changes one (add, edit, link/unlink, skip, undo). The sync/import/restore
   // writes do NOT call it: they file records as they arrived.
   function touchRec(r) { if (r && typeof r === 'object') r.updated = new Date().toISOString(); return r; }
+  // A person's syncAt also changes for mailbox traffic. It orders card
+  // metadata only. Each entry and its explicit deletion have their own clock.
+  function mergeOwedCard(card, other) {
+    var deleted = Object.assign(Object.create(null), card.entryDeletes || {});
+    Object.keys(other.entryDeletes || {}).forEach(function (id) {
+      var stamp = other.entryDeletes[id];
+      if (!deleted[id] || stamp > deleted[id]) deleted[id] = stamp;
+    });
+    var rows = new Map();
+    (card.entries || []).concat(other.entries || []).forEach(function (e) {
+      if (!e || !e.id) return;
+      var prev = rows.get(e.id);
+      if (!prev || recStamp(e) > recStamp(prev) ||
+          (recStamp(e) === recStamp(prev) && JSON.stringify(e) > JSON.stringify(prev))) rows.set(e.id, e);
+    });
+    var result = Object.assign({}, card, {entries:Array.from(rows.values()).sort(function (a, b) {
+      var ta = a.created || a.d || '', tb = b.created || b.d || '';
+      if (ta !== tb) return ta < tb ? -1 : 1;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    }).filter(function (e) {
+      return !deleted[e.id] || recStamp(e) > deleted[e.id];
+    })});
+    if (Object.keys(deleted).length) result.entryDeletes = deleted;
+    return result;
+  }
   function syncMerge(local, remote) {
     function ts(v, f) { return (v && v[f]) ? String(v[f]) : ''; }
     function idSet(a, b) {
@@ -7975,11 +8000,17 @@
     var b = (remote.base && ts(remote.base, 'edited') > ts(local.base, 'edited')) ? remote.base : local.base;
     var lOwed = local.owed || { people: [] }, rOwed = remote.owed || { people: [] };
     var mTxns = mergeById(local.txns, remote.txns, idSet(remote.removedTxn, local.removedTxn));
+    var left = new Map((lOwed.people || []).map(function (p) { return [p.id, p]; }));
+    var right = new Map((rOwed.people || []).map(function (p) { return [p.id, p]; }));
+    var people = mergeById(lOwed.people, rOwed.people, idSet(remote.removedOwed, local.removedOwed)).map(function (card) {
+      var other = card === left.get(card.id) ? right.get(card.id) : left.get(card.id);
+      return other ? mergeOwedCard(card, other) : card;
+    });
     return {
       base: b,
       txns: mTxns,
       plans: mergeById(local.plans, remote.plans, idSet(remote.removedPlan, local.removedPlan)),
-      owed: { people: mergeById(lOwed.people, rOwed.people, idSet(remote.removedOwed, local.removedOwed)),
+      owed: { people: people,
         sort: lOwed.sort || rOwed.sort || 'recent' },
       moneyLog: logDropGhosts(mergeLog(local.moneyLog, remote.moneyLog), mTxns) // v75.27: no ghost rows
     };
@@ -10574,6 +10605,27 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var now = new Date().toISOString(), next = {};
     (state.owed && state.owed.people || []).forEach(function (p) {
       if (!p || !p.id) return;
+      if (!asIs) {
+        var prior = owedSigs[p.id] ? JSON.parse(owedSigs[p.id]) : {};
+        var previous = new Map((prior.entries || []).map(function (e) { return [e.id, e]; }));
+        function nextStamp(stamp) {
+          return stamp && stamp >= now && Number.isFinite(Date.parse(stamp)) ?
+            new Date(Date.parse(stamp) + 1).toISOString() : now;
+        }
+        (p.entries || []).forEach(function (e) {
+          var old = previous.get(e.id);
+          if (!old || JSON.stringify(old) !== JSON.stringify(e)) {
+            var last = (p.entryDeletes || {})[e.id] || '';
+            if (old && recStamp(old) > last) last = recStamp(old);
+            e.syncAt = nextStamp(last);
+          }
+          previous.delete(e.id);
+        });
+        previous.forEach(function (old, id) {
+          if (!p.entryDeletes) p.entryDeletes = Object.create(null);
+          p.entryDeletes[id] = nextStamp(recStamp(old));
+        });
+      }
       var s = owedSigOf(p);
       if (!asIs && owedSigs[p.id] !== s) p.syncAt = now;
       next[p.id] = s;
@@ -13806,6 +13858,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       });
       var out = { id: p.id || owedUid('ow'), name: p.name.trim(), entries: entries,
         updated: typeof p.updated === 'string' ? p.updated : '' }; // v72.7: recent-sort key
+      if (typeof p.syncAt === 'string') out.syncAt = p.syncAt;
+      if (p.entryDeletes && typeof p.entryDeletes === 'object') {
+        out.entryDeletes = Object.create(null);
+        Object.keys(p.entryDeletes).forEach(function (id) {
+          if (typeof p.entryDeletes[id] === 'string') out.entryDeletes[id] = p.entryDeletes[id];
+        });
+      }
       // v75.02: a connection survives a backup restore (its pair key is how the link keeps working)
       var c = p.conn;
       if (c && typeof c === 'object' && /^[0-9a-f]{32}$/.test(String(c.pair || '')) && /^[A-Za-z0-9_-]{43}$/.test(String(c.k || '')) &&
@@ -13833,6 +13892,40 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       }
       return out;
     });
+  }
+  async function recoverOwedFile(file) {
+    try {
+      var data = JSON.parse(await file.text());
+      if (data.app !== 'finances-pwa' || !Array.isArray(data.owed)) throw new Error('Choose a Fin.AI backup containing Owed.');
+      var backup = sanitizeOwedPeople(data.owed.filter(function (p) { return p && p.id; }));
+      function findMissing() {
+        var deletedPeople = new Set(syncLocalRemoved().owed);
+        var missing = [];
+        backup.forEach(function (p) {
+          if (deletedPeople.has(p.id)) return;
+          var live = state.owed.people.find(function (x) { return x.id === p.id; });
+          var present = new Set((live && live.entries || []).map(function (e) { return e.id; }));
+          var entries = p.entries.filter(function (e) {
+            if (present.has(e.id) || (live && live.entryDeletes || {})[e.id]) return false;
+            present.add(e.id); return true;
+          });
+          if (entries.length) missing.push({person:p, live:live, entries:entries});
+        });
+        return missing;
+      }
+      var preview = findMissing();
+      if (!preview.length) { snack('No missing Owed entries in this backup.'); return; }
+      var details = preview.map(function (x) { return esc(x.person.name) + ': ' + x.entries.length; }).join('<br>');
+      confirmAsk('Add missing Owed entries from this backup?<br>' + details + '<br>Only choose a backup from your own account. Existing rows and Ledger balances are kept.', 'Recover entries', function () {
+        findMissing().forEach(function (x) {
+          var person = x.live;
+          if (!person) { person = {id:x.person.id, name:x.person.name, entries:[]}; state.owed.people.push(person); }
+          person.entries.push.apply(person.entries, x.entries);
+        });
+        saveOwed().then(function () { emitOwed(); cloudSoon(600); snack('Missing Owed entries recovered.'); })
+          .catch(function () { snack('Could not save recovered entries. Keep your backup.'); });
+      });
+    } catch (err) { snack('Could not read Owed entries. Choose a Fin.AI JSON backup.'); }
   }
   function sanitizeMoneyLogRows(rows) {
     var out = [];
@@ -14526,12 +14619,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.67, live: new Date(2026, 10, 28, 19, 11) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.68, live: new Date(2026, 10, 28, 23, 31) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.68': ['Owed entries sync individually across devices. Recover missing Owed entries from a JSON backup in Settings.'],
     '75.67': ['Add a person, open your payment QRs, or paste an invite from one row above People.'],
     '75.66': ['Payment QRs added on different devices are kept together. Deleted QRs stay removed after sync. Confirmed starting balances no longer repeat on Owed cards.'],
     '75.65': ['My payment QRs now syncs across your own devices with your encrypted finance data.'],
@@ -17178,6 +17272,14 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         ['f_category', 'f_payto', 'f_account', 'f_paywith'].forEach(function (id) { var s = byId(id); if (s) chipObs.observe(s, { childList: true }); });
       }
     } catch (e) {}
+    var recover = byId('recoverOwed'), recoveryFile = byId('recoverOwedFile');
+    if (recover && recoveryFile) {
+      recover.onclick = function () { recoveryFile.click(); };
+      recoveryFile.onchange = function () {
+        var file = recoveryFile.files[0]; recoveryFile.value = '';
+        if (file) recoverOwedFile(file);
+      };
+    }
     var ib = byId('impBtn');
     if (ib) ib.onclick = function () { var f = byId('impFile'); if (f) f.click(); };
     var ifile = byId('impFile');

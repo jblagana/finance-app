@@ -2542,6 +2542,8 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
     <h2 class="set-lab">Your data</h2>
     <section class="card set-list">
       <button class="set-row" id="expJson" type="button"><span class="k grow">Back up<small>Save a JSON file of everything</small></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+      <input id="recoverOwedFile" type="file" accept="application/json,.json" hidden>
+      <button class="set-row" id="recoverOwed" type="button"><span class="k grow">Recover missing Owed entries</span></button>
       <button class="set-row" id="impBtn" type="button"><span class="k grow">Restore from a backup</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg></button>
       <button class="set-row" id="expCsv" type="button"><span class="k grow">Export the ledger (CSV)</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
       <button class="set-row" type="button" data-spgo="bk"><span class="k">What goes in the backup</span><span class="v" id="setBkV"></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>

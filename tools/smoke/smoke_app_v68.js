@@ -3503,6 +3503,16 @@ waitReady().then(async function (F) {
       ok(m48.owed.sort === 'az', 'v74.06: the owed sort order stays this phone\'s');
       m48 = F.syncMerge({ owed: { people: [{ id: 'a', name: 'Ana', entries: [] }] }, removedOwed: [] }, { owed: { people: [{ id: 'a', name: 'Ana', entries: [] }] }, removedOwed: ['a'] });
       ok(m48.owed.people.length === 0, 'v74.06: a person deleted on the other phone is deleted here too');
+      var phoneBook = {owed:{people:[{id:'p', syncAt:T1, entries:[{id:'both',syncAt:T2,amt:25},{id:'phone'}]}]}};
+      var tabletBook = {owed:{people:[{id:'p', syncAt:T2, entries:[{id:'both',syncAt:T1,amt:5},{id:'tablet'}]}]}};
+      var book48 = F.syncMerge(phoneBook, tabletBook).owed;
+      ok(book48.people[0].entries.length === 3 && book48.people[0].entries.find(e => e.id === 'both').amt === 25,
+        'Owed sync: a fresher card preserves the other device’s unique rows and newer entry edit');
+      ok(JSON.stringify(book48) === JSON.stringify(F.syncMerge(tabletBook, phoneBook).owed),
+        'Owed sync: reversing device order converges');
+      tabletBook.owed.people[0].entryDeletes = {both:T2};
+      ok(!F.syncMerge(phoneBook, tabletBook).owed.people[0].entries.some(e => e.id === 'both'),
+        'Owed sync: explicit deletion wins over a stale row');
       // (4) money log: a union, not a wholesale replace
       var L48 = [{ at: 1000, a: 'add', tid: 't1', n: 1 }, { at: 3000, a: 'add', tid: 't3', n: 3 }];
       var R48 = [{ at: 1000, a: 'add', tid: 't1', n: 1 }, { at: 2000, a: 'add', tid: 't2', n: 2 }];
