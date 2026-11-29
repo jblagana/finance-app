@@ -10,6 +10,10 @@ that runs fully offline, plus an **optional online LLM** for open questions.
 Either way the coach only *drafts*: every money change is a card you confirm,
 with one-tap undo — the rule engine stays the only writer.
 
+## Recover missing Owed entries
+
+In v75.68, open **Settings → Recover missing Owed entries** and choose a Fin.AI JSON backup. Review the missing count for each person before confirming. Existing Owed entries are preserved.
+
 ## Boot
 A short **loading screen** greets you at launch — Coach Fin's face (his
 eyes dart around while you wait) with a cycling status line ("waking up…")
