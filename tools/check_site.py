@@ -2734,6 +2734,10 @@ def main():
           "function owedFollowLedger(tid) {" in js and "function owedUnlinkTxn(tid) {" in js and "function connResendWaiting(p) {" in js
           and "'You both changed it at once - check their version'" in js and "owedCatOptions((had && had.cat) || 'Unsorted')" in js
           and "PART 98: v75.45" in smoke and "'75.45': [" in js)
+    check("v75.70 (boss: 'Owed tab, when adding entry, it sometimes disappear while im still typing' + 'when my friend logs that i pay for them with theirs and mine, mine isnt logged to my ledger'): a redraw keeps a busy card (owedBusyCards); the entry message carries the other share (own) and confirming it files your share",
+          "function owedBusyCards(" in js and "function owedCardBusy(" in js and "f.setAttribute('data-ow-done', '1');" in js
+          and "function connOwnOf(" in js and "var own = details.dir === 'tpf' ? connOwnOf(details) : 0;" in js and "item.own = r2(m.own)" in js
+          and "data.mine = r2(it.own); data.theirs = it.amt;" in js and "'75.70': [" in js and "PART 106: v75.70" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)

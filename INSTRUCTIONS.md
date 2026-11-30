@@ -1,3 +1,10 @@
+## 2026-11-30 - "Owed tab, when adding entry, it sometimes disappear while im still typing and all info im still typing are gone. Also, when my friend logs that i pay for them with theirs and mine, mine isnt logged to my ledger"
+Status: **done** - v75.70 pushed to https://github.com/jblagana/finance-app.git (main).
+- Cause 1: renderOwed rebuilt #owedBody on every 'owed' / 'ui' emit (sync checks, the mailbox every 20-45 s, cloud pulls), taking an open + Entry / Edit form and the typed values with it.
+- [x] owedBusyCards: a card with an open form, an open Why? box or a focused text field stays as it is (same inputs, focus, keyboard); the rest redraw around it. A saved form is marked data-ow-done; a tapped action button lets the next redraw replace the card; closing / cancelling the form catches it up. Headless test: reproduced on v75.69 (form gone, values empty), passes on v75.70 incl. a payback in progress.
+- Cause 2: the entry message carried only the owed part, so when a friend logged "they paid for me" with a split, the payer's own share never reached their book.
+- [x] connEntryMsg adds `own` on tpf only (the receiver's own share; the sender's own share of an ipf stays private as v75.02 chose). connApply keeps it (and a change to it alone is not "in sync"); connConfirm files it as your share of the ipf (account + new category pick in the inbox). Older senders: unchanged. Smoke PART 106; check_site v75.70.
+- Not backfilled: entries confirmed before v75.70 stay without your share until the friend edits them or you edit them.
 ## Owed · v75.63
 Extend the length of the +entry, mockup first. Also add cofirmation when deleting a qr
 

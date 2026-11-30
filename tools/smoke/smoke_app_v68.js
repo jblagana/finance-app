@@ -4243,7 +4243,7 @@ waitReady().then(async function (F) {
       await sleep(30);
       var e82 = p82.entries[p82.entries.length - 1], m82 = p82.conn.out[p82.conn.out.length - 1];
       ok(e82.cid === e82.id && e82.cst === 'wait' && e82.cv === 1, 'v75.02: your entry on a linked card is shared, waiting');
-      ok(m82 && m82.t === 'e' && m82.dir === 'ipf' && m82.amt === 200 && m82.note === 'Dinner' && m82.mine === undefined && m82.acc === undefined && m82.total === undefined, 'v75.02: the message carries direction, amount, note, date only (no mine / total / account)');
+      ok(m82 && m82.t === 'e' && m82.dir === 'ipf' && m82.amt === 200 && m82.note === 'Dinner' && m82.mine === undefined && m82.acc === undefined && m82.total === undefined && m82.own === undefined, 'v75.02: the message carries direction, amount, note, date only (no mine / total / account)');
       F.connApply(p82, { t: 'no', cid: e82.cid, cv: 1, cr: m82.cr, why: 'I paid this one' });
       ok(e82.cst === 'no' && e82.cwhy === 'I paid this one', 'v75.02: a reject marks it with the reason');
       ok(F.owedHeroData().ins.filter(function (x) { return x.name === 'Probe82'; })[0].b === 500, 'v75.02: a rejected entry stops counting');
@@ -4748,6 +4748,40 @@ waitReady().then(async function (F) {
       var js105 = require('fs').readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
       ok(html105.indexOf('<span>Free Cash · after bills &amp; plans</span>') > 0 && html105.indexOf('Left to spend') < 0, 'v75.56: the hero label reads Free Cash');
       ok(js105.indexOf('<small>Free Cash · after bills &amp; plans</small>') > 0 && !/c: [^\n]*Left to spend/.test(js105), 'v75.56: the tour sample and copy say Free Cash');
+      // ============ PART 106: v75.70 - your share of a split your friend logged reaches your Ledger ============
+      console.log('\n== PART 106: v75.70 - a friend\'s "they paid for me" brings your share ==');
+      await F.addOwedPerson('Probe106');
+      var p106 = F.getOwed().people[F.getOwed().people.length - 1];
+      p106.conn = { pair: 'fedcba9876543210fedcba9876543210', k: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', side: 'b', relay: '', st: 'linked', out: [], in: [] };
+      await F.addOwedEntry(p106.id, { dir: 'tpf', amt: 500, total: 800, mine: 500, theirs: 300, cat: 'Food', note: 'Grab', d: F.todayISO() });
+      await sleep(30);
+      var m106 = p106.conn.out[p106.conn.out.length - 1];
+      ok(m106 && m106.dir === 'tpf' && m106.amt === 500 && m106.own === 300 && m106.mine === undefined && m106.total === undefined,
+        'v75.70: "they paid for me" sends the other share (own 300) - nothing else new');
+      var tx106 = F.getTxns().length;
+      F.connApply(p106, { t: 'e', cid: 'x106', cv: 1, cr: 'r1', dir: 'tpf', amt: 500, own: 300, note: 'Dinner', d: F.todayISO() });
+      var in106 = p106.conn.in.filter(function (x) { return x.cid === 'x106'; })[0];
+      ok(in106 && in106.dir === 'ipf' && in106.amt === 500 && in106.own === 300, 'v75.70: it arrives as your "I paid for them" with your share');
+      var h106 = F.connCardHTML(p106);
+      ok(h106.indexOf('your share') >= 0 && h106.indexOf('class="cn-cat"') >= 0 && h106.indexOf('class="cn-acc"') >= 0, 'v75.70: the inbox says your share goes to the Ledger and asks account + category');
+      await F.connConfirm(p106.id, 'x106', 'e', 'CASH::Cash', 'Food');
+      await sleep(30);
+      var c106 = p106.entries.filter(function (x) { return x.cid === 'x106'; })[0];
+      var t106 = c106 && F.getTxns().filter(function (t) { return t.id === c106.txnId; })[0];
+      ok(c106 && c106.dir === 'ipf' && c106.amt === 500 && c106.mine === 300 && !!t106 && Math.abs(t106.amount - 300) < 0.005 && t106.category === 'Food',
+        'v75.70: confirming files your 300 share to the Ledger (it was lost before)');
+      F.connApply(p106, { t: 'e', cid: 'x106', cv: 2, cr: 'r2', dir: 'tpf', amt: 500, own: 350, note: 'Dinner', d: c106.d });
+      ok(p106.conn.in.some(function (x) { return x.cid === 'x106' && x.own === 350; }), 'v75.70: a change to the share alone comes to you (not silently in sync)');
+      await F.connConfirm(p106.id, 'x106', 'e', 'CASH::Cash', 'Food');
+      await sleep(30);
+      t106 = F.getTxns().filter(function (t) { return t.id === c106.txnId; })[0];
+      ok(c106.mine === 350 && t106 && Math.abs(t106.amount - 350) < 0.005, 'v75.70: confirming the change moves the Ledger row to 350');
+      F.connApply(p106, { t: 'e', cid: 'y106', cv: 1, cr: 'r3', dir: 'tpf', amt: 90, note: 'Old app', d: F.todayISO() });
+      await F.connConfirm(p106.id, 'y106', 'e', 'CASH::Cash', 'Food');
+      await sleep(30);
+      var o106 = p106.entries.filter(function (x) { return x.cid === 'y106'; })[0];
+      ok(o106 && o106.amt === 90 && !o106.txnId && !o106.mine, 'v75.70: a message from an older app (no share) files as before');
+      ok(typeof F.getTxns === 'function' && tx106 >= 0, 'v75.70: ledger probe ran');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

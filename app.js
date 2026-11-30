@@ -10944,14 +10944,68 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       body.innerHTML = '<div class="card"><p class="note" style="margin:2px 0">No one in the book yet. Add a person above, then tap <b>+ entry</b> on their card each time you pay for them — or they pay for you.</p></div>';
       return;
     }
-    var html = '';
-    people.forEach(function (p) { html += owedPersonHTML(p); });
-    body.innerHTML = html;
+    // v75.70 (boss: 'Owed tab, when adding entry, it sometimes disappear while im still typing and all info im
+    // still typing are gone'): every redraw (a sync check, the mailbox, a cloud pull) rebuilt the whole list and
+    // took the open form with it. A card you are busy in now stays as it is (same inputs, focus and keyboard);
+    // the rest redraw around it, and it catches up once you save, cancel or close the form.
+    var keep = owedBusyCards(body, people);
+    var fresh = [];
+    if (!Object.keys(keep).length) {
+      var html = '';
+      people.forEach(function (p) { html += owedPersonHTML(p); });
+      body.innerHTML = html;
+      for (var fi = 0; fi < body.children.length; fi++) fresh.push(body.children[fi]);
+    } else {
+      var kids = body.children, gone = [];
+      for (var ki = 0; ki < kids.length; ki++) { var kp = kids[ki].getAttribute && kids[ki].getAttribute('data-ow-pid'); if (!kp || keep[kp] !== kids[ki]) gone.push(kids[ki]); }
+      gone.forEach(function (n) { body.removeChild(n); });
+      var cursor = body.firstChild, tmp = document.createElement('div');
+      people.forEach(function (p) {
+        if (keep[p.id]) { if (keep[p.id] === cursor) cursor = cursor.nextSibling; return; }
+        tmp.innerHTML = owedPersonHTML(p);
+        var nd = tmp.firstChild; if (!nd) return;
+        body.insertBefore(nd, cursor); fresh.push(nd);
+      });
+    }
     connSyncAll(); // v75.02: linked cards check their mailbox (at most every 20 s)
     // v72.49: the card-top forms start on the default direction (ipf) — the
     // Total label, the split row and the Category section follow the pick
-    var oentFs = body.querySelectorAll('.oent');
-    for (var ofi = 0; ofi < oentFs.length; ofi++) owedFormSections(oentFs[ofi], 'ipf');
+    fresh.forEach(function (sec) {
+      var oentFs = sec.querySelectorAll('.oent');
+      for (var ofi = 0; ofi < oentFs.length; ofi++) owedFormSections(oentFs[ofi], 'ipf');
+    });
+  }
+  // v75.70: a card you are in the middle of (an open + Entry or Edit form, a Why? box, a field you are typing in)
+  // is left alone by a redraw - unless you just tapped a button (Add entry, Confirm, Send reject...), which wants
+  // the fresh card. Returns { pid: the card element }.
+  var owedActAt = 0;
+  function owedBusyCards(body, people) {
+    var keep = {};
+    if (owedActAt && Date.now() - owedActAt < 1500) { owedActAt = 0; return keep; } // one redraw only
+    var have = {}; (people || []).forEach(function (p) { have[p.id] = 1; });
+    var ae = document.activeElement;
+    for (var i = 0; i < body.children.length; i++) {
+      var sec = body.children[i], pid = sec.getAttribute && sec.getAttribute('data-ow-pid');
+      if (!pid || !have[pid]) continue;
+      if (owedCardBusy(sec, ae)) keep[pid] = sec;
+    }
+    return keep;
+  }
+  function owedCardBusy(sec, ae) {
+    var fs = sec.querySelectorAll('form.oent');
+    for (var i = 0; i < fs.length; i++) {
+      var f = fs[i];
+      if (f.getAttribute('data-ow-done')) continue;
+      if (f.className.indexOf('oent-inline') >= 0) return true;
+      if (f.style.display !== 'none' && sec.className.indexOf(' open') >= 0) return true;
+    }
+    var rb = sec.querySelectorAll('.cn-rej');
+    for (var j = 0; j < rb.length; j++) if (!rb[j].hidden) return true;
+    if (ae && ae !== document.body && sec.contains(ae) && !(ae.closest && ae.closest('[data-ow-done]'))) {
+      var tg = String(ae.tagName || '').toUpperCase(), ty = String(ae.type || '').toLowerCase();
+      if (tg === 'TEXTAREA' || (tg === 'INPUT' && ['button', 'submit', 'checkbox', 'radio', 'file', 'reset'].indexOf(ty) < 0)) return true;
+    }
+    return false;
   }
   // ---------- v72.10→v72.28→v72.49: the owed ledger rule ----------
   // The ledger records CONSUMPTION, not loans. v72.28: only tpf filed (the
@@ -12027,10 +12081,25 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var ar = (a && a.cr) || '', br = b.cr || '';
     return ar === br ? 0 : ar > br ? 1 : -1;
   }
+  // v75.70 (boss: 'when my friend logs that i pay for them with theirs and mine, mine isnt logged to my ledger'):
+  // the message carried only the owed part, so the payer's own share never reached their book. 'own' is the
+  // non-owed part of a split (on a tpf: the receiver's own share, which they spent) - read the same way on both sides.
+  function connOwnOf(x) {
+    if (!x) return 0;
+    var amt = Number(x.amt) || 0, tot = Number(x.total) || 0;
+    var v = x.dir === 'ipf' ? Number(x.mine) : x.dir === 'tpf' ? Number(x.theirs) : 0;
+    if (!(v > 0) && (x.dir === 'ipf' || x.dir === 'tpf') && tot > amt + 0.004) v = tot - amt;
+    return v > 0.004 ? r2(v) : 0;
+  }
   function connEntryMsg(e) {
     var details = e.cdraft || e;
-    return { t: 'e', cid: e.cid, cv: connVersion(e), cr: e.cr, dir: details.dir,
+    var msg = { t: 'e', cid: e.cid, cv: connVersion(e), cr: e.cr, dir: details.dir,
       amt: r2(details.amt), note: details.note || '', d: details.d };
+    // only on "they paid for me": that share is the receiver's own spend. The sender's own share of an
+    // "I paid for them" stays private, as v75.02 chose.
+    var own = details.dir === 'tpf' ? connOwnOf(details) : 0;
+    if (own > 0) msg.own = own;
+    return msg;
   }
   function connReply(p, t, item, why) {
     connQueue(p, { t: t, cid: item.cid, cv: connVersion(item), cr: item.cr, why: why });
@@ -12274,7 +12343,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           connCompareRevision(m, removed) <= 0) return;
       var item = { k: 'e', cid: String(m.cid), cv: connVersion(m), cr: m.cr, dir: dir,
         amt: r2(m.amt), note: String(m.note || '').slice(0, 120), d: String(m.d || todayISO()), at: new Date().toISOString() };
-      if (have && have.dir === dir && Math.abs((Number(have.amt) || 0) - item.amt) < 0.005 && have.d === item.d && (have.note || '') === item.note) {
+      if (Number(m.own) > 0.004) item.own = r2(m.own); // v75.70: the other part of the split
+      if (have && have.dir === dir && Math.abs((Number(have.amt) || 0) - item.amt) < 0.005 && have.d === item.d && (have.note || '') === item.note &&
+          (!item.own || Math.abs(connOwnOf(have) - item.own) < 0.005)) {
         // nothing changed on your side (e.g. they resent the same entry): it is in sync
         have.cv = item.cv; have.cr = item.cr; have.cst = 'ok';
         delete have.cdraft; delete have.crejected; delete have.cwhy; dropIn(item.cid);
@@ -12358,7 +12429,12 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var data = { d: it.d, amt: it.amt, dir: it.dir, note: it.note, acc: acc || (have && have.acc) || 'CASH::Cash', cat: cat || (have && have.cat) || 'Unsorted' };
     // v75.45: your own share of a split stays (their change is to what is owed). It used to drop, and your
     // share's Ledger row went with it.
-    if (have && have.dir === it.dir && it.dir === 'ipf' && Number(have.mine) > 0) {
+    if (Number(it.own) > 0.004 && (it.dir === 'ipf' || it.dir === 'tpf')) {
+      // v75.70: the split came along - on "you paid for them" your share files to your Ledger
+      if (it.dir === 'ipf') { data.mine = r2(it.own); data.theirs = it.amt; }
+      else { data.mine = it.amt; data.theirs = r2(it.own); }
+      data.total = r2(it.own + it.amt);
+    } else if (have && have.dir === it.dir && it.dir === 'ipf' && Number(have.mine) > 0) {
       data.mine = r2(have.mine); data.theirs = it.amt; data.total = r2(have.mine + it.amt);
     } else if (have && have.dir === it.dir && it.dir === 'tpf' && Number(have.theirs) > 0) {
       data.mine = it.amt; data.theirs = r2(have.theirs); data.total = r2(it.amt + have.theirs);
@@ -12765,7 +12841,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         }
         var dl = OWED_DIRS[it.dir] || OWED_DIRS.ipf, sg = dl.sign > 0 ? '+' : '−';
         var say = { ipf: 'You paid for ' + nm, tpf: nm + ' paid for you', itb: 'You paid ' + nm + ' back', tmb: nm + ' paid you back' }[it.dir] || dl.label;
-        var sub = it.k === 'del' ? nm + ' removed this entry' : say + ' · ' + esc(fmtDate(it.d)) + (it.old ? ' · changed from ' + money(it.old.amt) : '');
+        var sub = it.k === 'del' ? nm + ' removed this entry' : say + ' · ' + esc(fmtDate(it.d)) + (it.old ? ' · changed from ' + money(it.old.amt) : '') +
+          (it.k === 'e' && it.own > 0 ? (it.dir === 'ipf' ? ' · your share ' + money(it.own) + ' goes to your Ledger' : ' · their share ' + money(it.own)) : '');
         if (it.rej) { // v75.32: rejected - shown until they delete or change it
           h += '<div class="cn-it cn-rejd"><div class="cn-r"><b>' + esc(it.note || dl.label) + '</b><b class="cn-x">' + sg + money(it.amt) + '</b></div>' +
             '<div class="cn-s">' + say + ' · ' + esc(fmtDate(it.d)) + '</div>' +
@@ -12778,6 +12855,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           var had = null; (p.entries || []).forEach(function (x) { if (x.cid === it.cid) had = x; });
           if (it.dir === 'tpf') pick = '<select class="cn-cat" aria-label="Category">' + owedCatOptions((had && had.cat) || 'Unsorted') + '</select>';
           else pick = '<select class="cn-acc" aria-label="' + (it.dir === 'tmb' ? 'Into account' : 'From account') + '">' + owedAccOptions((had && had.acc) || 'CASH::Cash') + '</select>';
+          // v75.70: your share of a "you paid for them" files to your Ledger, so it gets a category too
+          if (it.dir === 'ipf' && it.own > 0) pick += '</div><div class="cn-pick">Category <select class="cn-cat" aria-label="Category">' + owedCatOptions((had && had.cat) || 'Unsorted') + '</select>';
         }
         h += '<div class="cn-it"><div class="cn-r"><b>' + esc(it.note || dl.label) + '</b><b class="' + (dl.sign > 0 ? 'pos' : 'neg') + '">' + sg + money(it.amt) + '</b></div>' +
           '<div class="cn-s">' + sub + '</div>' + (pick ? '<div class="cn-pick">' + (it.dir === 'tpf' ? 'Category' : it.dir === 'tmb' ? 'Into' : 'From') + ' ' + pick + '</div>' : '') +
@@ -13464,6 +13543,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       ev.preventDefault();
       owedToggleOpen(h, h.getAttribute('data-ow-open'));
     });
+    body.addEventListener('click', function (ev) { // v75.70: see owedBusyCards
+      var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (b && !b.hasAttribute('data-ow-toggle') && !b.hasAttribute('data-ow-edit-e') && !b.hasAttribute('data-cn-rej')) owedActAt = Date.now();
+    }, true);
     body.addEventListener('submit', function (ev) {
       var f = ev.target;
       if (!f || typeof f.className !== 'string' || f.className.indexOf('oent') < 0) return;
@@ -13519,6 +13602,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         // v72.25→v72.49: the category pick (shown for ipf + tpf; 'Unsorted' fallback)
         cat: (f.querySelector('.oent-cat') || { value: 'Unsorted' }).value || 'Unsorted'
       };
+      f.setAttribute('data-ow-done', '1'); // v75.70: saved - the next redraw replaces this card
+      owedActAt = Date.now();
       if (editId) updateOwedEntry(pid, editId, payload);
       else addOwedEntry(pid, payload);
       resetOentForm(f);
@@ -13651,6 +13736,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           var cf = t;
           while (cf && cf !== body && cf.tagName !== 'FORM') cf = cf.parentNode;
           if (cf && cf.parentNode) cf.parentNode.removeChild(cf);
+          renderOwed(); // v75.70: the card may have waited on this form
           return;
         }
         if (nmE) {
@@ -13669,6 +13755,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
             var nmCommit = function () {
               if (nmDone) return;
               nmDone = true;
+              inp.setAttribute('data-ow-done', '1'); // v75.70
               var v = (inp.value || '').trim();
               if (v && v !== pin.name) { pin.name = v; saveOwed().then(emitOwed); }
               else renderOwed();
@@ -13697,6 +13784,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
             var sb = f.querySelector('[type="submit"]');
             if (sb) sb.textContent = 'Add entry';
             f.style.display = f.style.display === 'none' ? '' : 'none';
+            if (f.style.display === 'none') { renderOwed(); return; } // v75.70: closed - catch up
             var dirT = f.querySelector('input[name="owdir"]:checked'); // v72.28: sections follow the current choice
             owedFormSections(f, dirT ? dirT.value : 'ipf');
             var d = f.querySelector('.oent-date');
@@ -14749,12 +14837,16 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.69, live: new Date(2026, 10, 30, 8, 26) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.70, live: new Date(2026, 10, 30, 22, 22) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.70': [
+      'Owed: the + Entry form no longer closes and clears itself while you type - a card you are busy in waits until you save, cancel or close it.',
+      'Owed: when a linked friend logs that you paid for both of you, your share now goes to your Ledger when you confirm it (pick the account and category). Both phones need this version.'
+    ],
     '75.69': ['Cloud sync asks you to review differing Owed entries before copying changes between devices.'],
     '75.68': ['Owed entries sync individually across devices. Recover missing Owed entries from a JSON backup in Settings.'],
     '75.67': ['Add a person, open your payment QRs, or paste an invite from one row above People.'],
