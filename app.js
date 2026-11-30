@@ -1493,31 +1493,65 @@
   // position:fixed at bottom 0, and a phone keyboard covers it (iOS keeps the layout viewport). While the Wallet
   // is open, the sheet's bottom follows the visual viewport (the space the keyboard leaves) and the field being
   // edited is scrolled into the part that shows.
-  function liveLift() {
-    var sh = byId('liveSheet');
-    if (!sh) return;
-    var vv = window.visualViewport;
-    var on = !!(openSheetEl && openSheetEl.id === 'liveSheet' && vv);
-    var kb = on ? Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height))) : 0;
-    sh.style.bottom = kb > 40 ? kb + 'px' : '';
-    sh.style.maxHeight = kb > 40 ? Math.max(200, Math.round(vv.height - 16)) + 'px' : '';
-    if (kb > 40) liveFieldIntoView();
+  // v75.81 (boss: 'clicking the link icon in the owed tab pops the keyboard but didnt push up the "paste an invite
+  // card", fix that, and all other similar issues'): the v75.80 Wallet lift is now for EVERY overlay with a typed
+  // field - any sheet (Connect, Add, plans, Settings, Your numbers, Wallet ...), the Coach chat and the confirm
+  // dialogs. Whichever of them holds the focused field moves its bottom up to the keyboard's top (visualViewport:
+  // the space the keyboard leaves; iOS keeps the layout viewport, so a position:fixed bottom:0 box sits under the
+  // keyboard), and the field (plus the Wallet's Cancel / Reconcile row) is scrolled into the part that shows.
+  // Android, which shrinks the page itself, reads a 0 keyboard and nothing moves.
+  var KB_HOSTS = '.sheet,#coachOv,#confirmDlg,#skipChooserDlg';
+  var kbLifted = null;
+  function kbIsField(a) {
+    if (!a || !a.tagName) return false;
+    if (a.isContentEditable) return true;
+    if (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') return true;
+    return a.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|hidden)$/i.test(a.type || '');
   }
-  function liveFieldIntoView() {
-    var sh = byId('liveSheet'), b = sh && sh.querySelector('.sheet-b');
-    var inp = b && b.querySelector('input[data-recon]');
-    if (!inp) return;
-    var br = b.getBoundingClientRect(), ir = inp.getBoundingClientRect();
-    var row = inp.closest ? (inp.closest('.lnrow') || inp) : inp, rr = row.getBoundingClientRect();
-    var acts = b.querySelector('.lnacts'), bottom = Math.max(ir.bottom, acts ? acts.getBoundingClientRect().bottom : 0);
-    if (bottom > br.bottom - 8) b.scrollTop += Math.min(bottom - br.bottom + 12, rr.top - br.top - 8);
+  function kbHeight() {
+    var vv = window.visualViewport;
+    if (!vv) return 0;
+    return Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
+  }
+  function kbUnlift() {
+    if (!kbLifted) return;
+    kbLifted.style.removeProperty('bottom'); kbLifted.style.removeProperty('max-height');
+    kbLifted = null;
+  }
+  function kbLift() {
+    var a = document.activeElement, kb = kbHeight();
+    var host = (kbIsField(a) && a.closest) ? a.closest(KB_HOSTS) : null;
+    if (host && host.classList.contains('sheet') && !host.classList.contains('show')) host = null;
+    if (kbLifted && (kbLifted !== host || kb <= 40)) kbUnlift();
+    if (!host || kb <= 40) return;
+    host.style.setProperty('bottom', kb + 'px', 'important'); // #coachOv's bottom is an !important rule
+    if (host.classList.contains('sheet')) host.style.setProperty('max-height', Math.max(200, Math.round(window.visualViewport.height - 16)) + 'px', 'important');
+    kbLifted = host;
+    kbFieldIntoView(a, host);
+  }
+  function kbFieldIntoView(a, host) {
+    var b = a.parentNode;
+    while (b && b !== host && b.nodeType === 1) { // the nearest box that scrolls
+      var oy = getComputedStyle(b).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && b.scrollHeight > b.clientHeight + 1) break;
+      b = b.parentNode;
+    }
+    if (!b || b.nodeType !== 1) return;
+    var br = b.getBoundingClientRect(), ir = a.getBoundingClientRect();
+    var row = (a.closest && a.closest('.lnrow')) || a, rr = row.getBoundingClientRect();
+    var acts = (row !== a && host.querySelector('.lnacts')) || null; // the Wallet's Cancel / Reconcile row
+    var bottom = Math.max(ir.bottom, acts ? acts.getBoundingClientRect().bottom : 0);
+    var hb = Math.min(br.bottom, host.getBoundingClientRect().bottom);
+    if (bottom > hb - 8) b.scrollTop += Math.min(bottom - hb + 12, rr.top - br.top - 8);
     else if (rr.top < br.top + 4) b.scrollTop -= (br.top + 4 - rr.top);
   }
-  function liveLiftSoon() { [0, 120, 300, 550].forEach(function (ms) { setTimeout(liveLift, ms); }); }
+  function kbLiftSoon() { [0, 120, 300, 550].forEach(function (ms) { setTimeout(kbLift, ms); }); }
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', liveLift);
-    window.visualViewport.addEventListener('scroll', liveLift);
+    window.visualViewport.addEventListener('resize', kbLift);
+    window.visualViewport.addEventListener('scroll', kbLift);
   }
+  document.addEventListener('focusin', function (ev) { if (kbIsField(ev.target)) kbLiftSoon(); });
+  document.addEventListener('focusout', function () { setTimeout(kbLift, 80); });
   function reconStartEdit(id) {
     if (!reconState) reconState = { touch: null, vals: {} };
     var d = reconData();
@@ -1531,7 +1565,7 @@
     var el = byId('reconcile');
     var inp = el && el.querySelector('input[data-recon="' + id + '"]');
     if (inp) { try { inp.focus({ preventScroll: true }); } catch (e0) { inp.focus(); } inp.select(); } // v75.80: no page pan
-    if (openSheetEl && openSheetEl.id === 'liveSheet') liveLiftSoon(); // v75.80: rides up with the keyboard
+    if (openSheetEl && openSheetEl.id === 'liveSheet') kbLiftSoon(); // v75.80: rides up with the keyboard (v75.81: kbLift, every overlay)
   }
   // v73.86: the row's "will file" sub-line, extracted from reconRowHTML so
   // the per-keystroke surgical update (reconSetInput) and the full render
@@ -3841,10 +3875,10 @@
     // v71: closing the Add sheet leaves edit mode (title/button back to add).
     if (openSheetEl && openSheetEl.id === 'addSheet') { exitTxnEdit(); salaryChipPending = false; } // v74.53
     if (openSheetEl && openSheetEl.id === 'liveSheet') { // v75.80: an untouched field gets its box + pencil back
-      var lsh = openSheetEl; lsh.style.bottom = ''; lsh.style.maxHeight = '';
       if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); } // reconChanged = the existing save check
     }
     if (openSheetEl) { openSheetEl.classList.remove('show'); openSheetEl = null; }
+    kbUnlift(); // v75.81: a lifted sheet sits back down
     syncScrollLock(); // v74.59
     if (wasOpen && lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
     lastFocus = null;
@@ -14990,12 +15024,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.80, live: new Date(2026, 11, 1, 2, 57) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.81, live: new Date(2026, 11, 1, 3, 1) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.81': ['The keyboard no longer covers what you are typing in: Paste an invite (the link button in Owed), the Add sheet\u2019s note, plans, Settings, Your numbers, the Coach chat and the other pop-ups now ride up above the keyboard, like the Wallet.'],
     '75.80': ['Wallet: closing it after tapping a balance you did not change puts that balance back in its box with the pencil.', 'Wallet: the sheet rides up above the keyboard the moment you tap a balance, so the field and its buttons stay in view.'],
     '75.79': ['Ledger: a friend\u2019s share (or a payback) from Owed is titled with the entry\u2019s note, like "Gocha \u00b7 Vhal\u2019s share", with the category and how it was paid under it.'],
     '75.78': ['Ledger: each entry shows its note as the main label, with the category and how you paid under it (no note: the category stays on top).', 'Wallet: each balance sits in a box with a pencil, so you can see it can be changed.'],

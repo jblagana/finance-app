@@ -2755,10 +2755,15 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.81 (boss: 'clicking the link icon in the owed tab pops the keyboard but didnt push up the paste an invite card, fix that, and all other similar issues'): kbLift lifts whichever overlay holds the focused field (any .sheet, #coachOv, the confirm dialogs) above the keyboard and scrolls the field into view; closeSheets un-lifts",
+          "var KB_HOSTS = '.sheet,#coachOv,#confirmDlg,#skipChooserDlg';" in js and "function kbLift()" in js and "function kbFieldIntoView(a, host)" in js
+          and "document.addEventListener('focusin', function (ev) { if (kbIsField(ev.target)) kbLiftSoon(); });" in js
+          and "kbUnlift(); // v75.81" in js and "function liveLift()" not in js
+          and "'75.81': [" in js)
     check("v75.80 (boss: 'x-ing the wallet should re-add the pencil icon to the field i clicked and didnt change. and keyboard should push up the wallet as it appears the moment i click a field'): closeSheets drops an unchanged Wallet edit (reconChanged); the Wallet sheet's bottom follows visualViewport while open (liveLift) and the edited field scrolls into view",
           "if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); }" in js and js.count("function reconChanged(") == 1 and js.count("function reconLiveOf(") == 1
-          and "function liveLift()" in js and "window.visualViewport.addEventListener('resize', liveLift);" in js
-          and "if (openSheetEl && openSheetEl.id === 'liveSheet') liveLiftSoon();" in js
+          and "function kbLift()" in js and "window.visualViewport.addEventListener('resize', kbLift);" in js  # v75.81: liveLift became kbLift
+          and "if (openSheetEl && openSheetEl.id === 'liveSheet') kbLiftSoon();" in js
           and "'75.80': [" in js and "PART 115: v75.80" in smoke)
     check("v75.79 (boss: 'make it Gotcha · Vhal's share as main label'): a friend's Owed leg in the Ledger is titled 'note · wording' (the entry's note via mlOwedIndex's ent), with Category · method under it",
           "ix[tid] = { p: p, mine: false, leg: e.dir, ent: e };" in js

@@ -1,3 +1,6 @@
+## 2026-12-01 - "clciking the link icon in the owed tab pops the keyboard but didnt push up the "paste an invite card", fix that, and all other similar issues"
+Status: **done** - v75.81 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] v75.80's Wallet-only liveLift became kbLift for every overlay with a typed field: any .sheet (Connect / Paste an invite, Add, plan, plan edit, Settings, Your numbers, Wallet), #coachOv (chat input) and the confirm dialogs. On focusin and visualViewport resize/scroll, the overlay holding the focused field gets bottom = keyboard height (!important, for #coachOv) and a sheet's max-height = the visible height; the field scrolls into view in its nearest scroll box. closeSheets and blur un-lift. Headless test per overlay with a simulated iOS keyboard; check_site v75.81 (v75.80 retargeted).
 ## 2026-12-01 - "x-ing the wallet should re-add the pencil icon to the field i clicked and didnt change. and keyboard should push up the wallet as it appears the moment i click a field"
 Status: **done** - v75.80 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] closeSheets on #liveSheet: an edit whose numbers all equal the live ones is dropped (reconState = null + reconRender), so the box + pencil come back. A changed number stays pending as before.
