@@ -10742,7 +10742,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       // owedFormSections swaps it at runtime); itb/tmb keep the single Amount
       '<div><label>Amount (\u20b1)</label>' +
       '<input type="text" class="oent-amt" maxlength="40" autocomplete="off">' +
-      '<p class="oent-eq" aria-live="polite"></p></div>' +
+      '<p class="oent-eq" aria-live="polite"></p>' +
+      '<button type="button" class="oent-half" data-ow-half hidden></button></div>' + // v75.76: the one-tap 50:50
       '</div>' +
       // v72.49: the mine/theirs split (ipf + tpf only — itb/tmb are single
       // amounts and the row hides). Total is the total for BOTH; a part alone
@@ -11165,6 +11166,37 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var amtEl = form.querySelector('.oent-amt'); // v72.49: Total (both) vs Amount
     amtEl = amtEl && amtEl.parentElement ? amtEl.parentElement.querySelector('label') : null;
     if (amtEl) amtEl.textContent = (dir === 'ipf' || dir === 'tpf') ? 'Total (\u20b1)' : 'Amount (\u20b1)';
+    owedHalfHint(form, dir);
+  }
+  // v75.76 (boss: 'in owed, mockup for entry form with option to split 50:50 when i type in total' -> C): under
+  // Total, "Split it? X each >" - only on a split direction, a valid total, and while Mine and Theirs are both
+  // empty; one tap fills them (an odd centavo goes to Mine)
+  function owedHalfParts(total) {
+    var th = Math.floor(Math.round(total * 100) / 2) / 100;
+    return { mine: r2(total - th), theirs: th };
+  }
+  function owedHalfHint(form, dir) {
+    if (!form || !form.querySelector) return;
+    var b = form.querySelector('.oent-half');
+    if (!b) return;
+    if (!dir) { var ck = form.querySelector('input[name="owdir"]:checked'); dir = ck ? ck.value : 'ipf'; }
+    var a = form.querySelector('.oent-amt'), m = form.querySelector('.oent-mine'), t = form.querySelector('.oent-theirs');
+    var tot = a ? evalExpr(String(a.value || '').trim()) : null;
+    var show = (dir === 'ipf' || dir === 'tpf') && tot !== null && tot >= 0.02 && !!m && !!t &&
+      !String(m.value || '').trim() && !String(t.value || '').trim();
+    b.hidden = !show;
+    if (show) {
+      var hp = owedHalfParts(tot);
+      b.textContent = 'Split it? ' + (hp.mine === hp.theirs ? lnMoney0(hp.theirs) + ' each' : lnMoney0(hp.mine) + ' / ' + lnMoney0(hp.theirs)) + ' \u203a';
+    }
+  }
+  function owedHalfFill(form) {
+    var a = form && form.querySelector('.oent-amt'), m = form && form.querySelector('.oent-mine'), t = form && form.querySelector('.oent-theirs');
+    var tot = a ? evalExpr(String(a.value || '').trim()) : null;
+    if (!m || !t || tot === null || !(tot > 0)) return;
+    var hp = owedHalfParts(tot);
+    m.value = String(hp.mine); t.value = String(hp.theirs);
+    owedHalfHint(form);
   }
   // v72.10: back to a fresh, hidden add form (after a submit or edit save).
   function resetOentForm(f) {
@@ -13618,7 +13650,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     });
     body.addEventListener('click', function (ev) { // v75.70: see owedBusyCards
       var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-      if (b && !b.hasAttribute('data-ow-toggle') && !b.hasAttribute('data-ow-edit-e') && !b.hasAttribute('data-cn-rej')) owedActAt = Date.now();
+      if (b && !b.hasAttribute('data-ow-toggle') && !b.hasAttribute('data-ow-edit-e') && !b.hasAttribute('data-cn-rej') && !b.hasAttribute('data-ow-half')) owedActAt = Date.now(); // v75.76: the 50:50 tap keeps the form
     }, true);
     body.addEventListener('submit', function (ev) {
       var f = ev.target;
@@ -13906,6 +13938,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (!t || typeof t.className !== 'string') return;
       if (t.className.indexOf('oent-amt') >= 0) owedExprHint(t);
       else if (t.className.indexOf('oent-date') >= 0) owedSyncDate(t);
+      if (/oent-(amt|mine|theirs)/.test(t.className)) owedHalfHint(t.closest ? t.closest('.oent') : null); // v75.76
+    });
+    body.addEventListener('click', function (ev) { // v75.76: the one-tap 50:50
+      var hb = ev.target && ev.target.closest ? ev.target.closest('[data-ow-half]') : null;
+      if (!hb) return;
+      ev.preventDefault();
+      owedHalfFill(hb.closest('.oent'));
     });
     body.addEventListener('change', function (ev) {
       var t = ev.target;
@@ -14910,12 +14949,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.75, live: new Date(2026, 11, 1, 0, 52) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.76, live: new Date(2026, 11, 1, 0, 58) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.76': ['Owed: after you type a Total, a "Split it? … each" line fills Mine and Theirs 50:50 with one tap (it shows while both are empty).'],
     '75.75': ['Live numbers opens from the wallet button at the top of every tab (it left the Ledger). The Coach, Live numbers and Settings buttons share one tidy group.', 'Plans: + Add plan is now a full-width button under the summary instead of in the header.'],
     '75.74': ['The small line above the Plans, Ledger and Owed titles is gone. Home still shows the date.'],
     '75.73': ['Live numbers: each credit card shows how much of its limit you are using, with a bar and a mark at your target (amber once it goes over). The Cards heading shows all cards together.'],
@@ -16753,7 +16793,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     addPlan: addPlan,
     deletePlan: deletePlan,
     addTxn: addTxn,
-    addMove: addMove, moveMateOf: moveMateOf, mlMovePairs: mlMovePairs, deleteTxnFromLog: deleteTxnFromLog, qsSeen: qsSeen, // v75.43 (smoke drives them)
+    owedHalfParts: owedHalfParts, addMove: addMove, moveMateOf: moveMateOf, mlMovePairs: mlMovePairs, deleteTxnFromLog: deleteTxnFromLog, qsSeen: qsSeen, // v75.43 (smoke drives them)
     deleteTxn: deleteTxn,
     saveTxnEdit: saveTxnEdit, // v71: editable ledger entries
     // v72.10: the owed flow (smoke drives the real paths) + the effective

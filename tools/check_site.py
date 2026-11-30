@@ -2755,6 +2755,10 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.76 (boss: 'in owed, mockup for entry form with option to split 50:50 when i type in total' -> 'c'): a 'Split it? X each' line under Total (ipf / tpf, valid total, Mine and Theirs empty) fills both halves in one tap without closing the form",
+          'class="oent-half" data-ow-half hidden' in js and "function owedHalfHint(form, dir)" in js and "function owedHalfFill(form)" in js
+          and "!b.hasAttribute('data-ow-half')) owedActAt" in js and ".oent-half[hidden]{display:none}" in html
+          and "'75.76': [" in js and "PART 111: v75.76" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)

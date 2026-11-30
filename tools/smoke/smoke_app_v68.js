@@ -4826,6 +4826,12 @@ waitReady().then(async function (F) {
       ok(typeof F.openLive === 'function', 'v75.75: openLive is wired');
       try { F.openLive(); } catch (e110) { ok(false, 'v75.75: openLive threw ' + e110); }
       ok(true, 'v75.75: openLive runs without a page');
+      // ============ PART 111: v75.76 - the one-tap 50:50 split ============
+      console.log('\n== PART 111: v75.76 - Split it? 50:50 parts ==');
+      var h111 = F.owedHalfParts(1200), o111 = F.owedHalfParts(1201.25), c111 = F.owedHalfParts(0.03);
+      ok(h111.mine === 600 && h111.theirs === 600, 'v75.76: 1,200 splits 600 / 600');
+      ok(o111.mine === 600.63 && o111.theirs === 600.62 && Math.abs(o111.mine + o111.theirs - 1201.25) < 0.001, 'v75.76: an odd centavo goes to Mine, the parts add up');
+      ok(Math.abs(c111.mine + c111.theirs - 0.03) < 0.001 && c111.theirs === 0.01, 'v75.76: tiny totals still add up');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

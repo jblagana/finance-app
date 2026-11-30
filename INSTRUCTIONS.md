@@ -1,3 +1,7 @@
+## 2026-12-01 - "in owed, mockup for entry form with option to split 50:50 when i type in total" -> "c"
+Status: **done** - v75.76 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Mockup with 3 options (chip, split switch, one-tap line); the boss picked C.
+- [x] Under Total: "Split it? 600 each >" (or "600.63 / 600.62 >" on an odd centavo, which goes to Mine). Shows on I paid for them / They paid for me, with a valid total (quick sums too), while Mine and Theirs are both empty. One tap fills both; the line hides. The tap is exempt from the v75.70 action-redraw rule, so the form stays open. Headless test (10 checks) + smoke PART 111; check_site v75.76.
 ## 2026-12-01 - "mockup in plans, move +plan out of header" + "mockup for live numbers to be on all headers" -> "both a" -> header "1, but bot first then live then settings"
 Status: **done** - v75.75 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Header: Coach Fin, Live numbers (new wallet button #hdLive) and Settings in one pill (.hgrp, thin dividers, no per-button boxes). #hdPlan is gone.
