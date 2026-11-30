@@ -1,3 +1,7 @@
+## 2026-12-01 - "x-ing the wallet should re-add the pencil icon to the field i clicked and didnt change. and keyboard should push up the wallet as it appears the moment i click a field"
+Status: **done** - v75.80 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] closeSheets on #liveSheet: an edit whose numbers all equal the live ones is dropped (reconState = null + reconRender), so the box + pencil come back. A changed number stays pending as before.
+- [x] liveLift: while the Wallet is open, the sheet's bottom = the keyboard's height from visualViewport (resize + scroll), max-height = the visible height, and the field + its buttons scroll into view; reconStartEdit focuses with preventScroll and calls it at 0/120/300/550 ms. Wallet sheet only (other sheets unchanged). Headless test with a simulated keyboard; smoke PART 115; check_site v75.80.
 ## 2026-12-01 - "make it Gotcha · Vhal's share as main label"
 Status: **done** - v75.79 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] A friend's Owed leg (theirs, paid back, paid for you, you paid back) is titled "<entry note> · <wording>" with Category · method under it; mlOwedIndex carries the entry (ent). No note anywhere: Category over the wording, as before. Smoke PART 114, check_site v75.79.

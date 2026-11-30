@@ -2755,6 +2755,11 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.80 (boss: 'x-ing the wallet should re-add the pencil icon to the field i clicked and didnt change. and keyboard should push up the wallet as it appears the moment i click a field'): closeSheets drops an unchanged Wallet edit (reconChanged); the Wallet sheet's bottom follows visualViewport while open (liveLift) and the edited field scrolls into view",
+          "if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); }" in js and js.count("function reconChanged(") == 1 and js.count("function reconLiveOf(") == 1
+          and "function liveLift()" in js and "window.visualViewport.addEventListener('resize', liveLift);" in js
+          and "if (openSheetEl && openSheetEl.id === 'liveSheet') liveLiftSoon();" in js
+          and "'75.80': [" in js and "PART 115: v75.80" in smoke)
     check("v75.79 (boss: 'make it Gotcha · Vhal's share as main label'): a friend's Owed leg in the Ledger is titled 'note · wording' (the entry's note via mlOwedIndex's ent), with Category · method under it",
           "ix[tid] = { p: p, mine: false, leg: e.dir, ent: e };" in js
           and "if (shNote) { titleTxt = shNote + ' · ' + owWord; subTxt = p.lab + (methTxt ? ' · ' + methTxt : ''); }" in js

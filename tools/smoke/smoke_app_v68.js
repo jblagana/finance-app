@@ -4854,6 +4854,9 @@ waitReady().then(async function (F) {
       var h114 = String(elMap['mlBody'].innerHTML || '');
       ok(h114.indexOf('<span class="ml-cat">Gocha114 · Pal114’s share<') >= 0, 'v75.79: the theirs row is titled note · Pal114’s share');
       ok(h114.indexOf('<span class="ml-cat">Gocha114<') >= 0, 'v75.79: the mine row keeps the note alone');
+      // ============ PART 115: v75.80 - reconChanged ============
+      console.log('\n== PART 115: v75.80 - an untouched Wallet edit is not a change ==');
+      ok(typeof F.reconChanged === 'function' && !F.reconChanged(F.reconData()), 'v75.80: no edit in progress = no change');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

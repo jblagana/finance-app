@@ -1489,14 +1489,40 @@
   }
   // v73.75: tap an amount to start editing it — the row re-renders with the
   // input focused and selected (the rest of the card is untouched).
+  // v75.80 (boss: 'keyboard should push up the wallet as it appears the moment i click a field'): the sheet is
+  // position:fixed at bottom 0, and a phone keyboard covers it (iOS keeps the layout viewport). While the Wallet
+  // is open, the sheet's bottom follows the visual viewport (the space the keyboard leaves) and the field being
+  // edited is scrolled into the part that shows.
+  function liveLift() {
+    var sh = byId('liveSheet');
+    if (!sh) return;
+    var vv = window.visualViewport;
+    var on = !!(openSheetEl && openSheetEl.id === 'liveSheet' && vv);
+    var kb = on ? Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height))) : 0;
+    sh.style.bottom = kb > 40 ? kb + 'px' : '';
+    sh.style.maxHeight = kb > 40 ? Math.max(200, Math.round(vv.height - 16)) + 'px' : '';
+    if (kb > 40) liveFieldIntoView();
+  }
+  function liveFieldIntoView() {
+    var sh = byId('liveSheet'), b = sh && sh.querySelector('.sheet-b');
+    var inp = b && b.querySelector('input[data-recon]');
+    if (!inp) return;
+    var br = b.getBoundingClientRect(), ir = inp.getBoundingClientRect();
+    var row = inp.closest ? (inp.closest('.lnrow') || inp) : inp, rr = row.getBoundingClientRect();
+    var acts = b.querySelector('.lnacts'), bottom = Math.max(ir.bottom, acts ? acts.getBoundingClientRect().bottom : 0);
+    if (bottom > br.bottom - 8) b.scrollTop += Math.min(bottom - br.bottom + 12, rr.top - br.top - 8);
+    else if (rr.top < br.top + 4) b.scrollTop -= (br.top + 4 - rr.top);
+  }
+  function liveLiftSoon() { [0, 120, 300, 550].forEach(function (ms) { setTimeout(liveLift, ms); }); }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', liveLift);
+    window.visualViewport.addEventListener('scroll', liveLift);
+  }
   function reconStartEdit(id) {
     if (!reconState) reconState = { touch: null, vals: {} };
     var d = reconData();
     if (!d) return;
-    var live = null;
-    if (id === 'total') live = d.totalLive;
-    else if (id === 'cash') d.debits.forEach(function (r) { if (r.isCash) live = r.live; });
-    else { d.cards.forEach(function (r) { if (r.name === id) live = r.live; }); d.debits.forEach(function (r) { if (r.name === id) live = r.live; }); }
+    var live = reconLiveOf(d, id);
     if (live == null) return;
     reconOpen = true; // v73.76: tapping an amount auto-expands a folded card
     reconState.touch = id;
@@ -1504,7 +1530,8 @@
     reconRender();
     var el = byId('reconcile');
     var inp = el && el.querySelector('input[data-recon="' + id + '"]');
-    if (inp) { inp.focus(); inp.select(); }
+    if (inp) { try { inp.focus({ preventScroll: true }); } catch (e0) { inp.focus(); } inp.select(); } // v75.80: no page pan
+    if (openSheetEl && openSheetEl.id === 'liveSheet') liveLiftSoon(); // v75.80: rides up with the keyboard
   }
   // v73.86: the row's "will file" sub-line, extracted from reconRowHTML so
   // the per-keystroke surgical update (reconSetInput) and the full render
@@ -3813,6 +3840,10 @@
     if (openSheetEl && openSheetEl.id === 'numSheet' && baseDirty) commitBaseForm();
     // v71: closing the Add sheet leaves edit mode (title/button back to add).
     if (openSheetEl && openSheetEl.id === 'addSheet') { exitTxnEdit(); salaryChipPending = false; } // v74.53
+    if (openSheetEl && openSheetEl.id === 'liveSheet') { // v75.80: an untouched field gets its box + pencil back
+      var lsh = openSheetEl; lsh.style.bottom = ''; lsh.style.maxHeight = '';
+      if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); } // reconChanged = the existing save check
+    }
     if (openSheetEl) { openSheetEl.classList.remove('show'); openSheetEl = null; }
     syncScrollLock(); // v74.59
     if (wasOpen && lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
@@ -14959,12 +14990,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.79, live: new Date(2026, 11, 1, 2, 53) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.80, live: new Date(2026, 11, 1, 2, 57) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.80': ['Wallet: closing it after tapping a balance you did not change puts that balance back in its box with the pencil.', 'Wallet: the sheet rides up above the keyboard the moment you tap a balance, so the field and its buttons stay in view.'],
     '75.79': ['Ledger: a friend\u2019s share (or a payback) from Owed is titled with the entry\u2019s note, like "Gocha \u00b7 Vhal\u2019s share", with the category and how it was paid under it.'],
     '75.78': ['Ledger: each entry shows its note as the main label, with the category and how you paid under it (no note: the category stays on top).', 'Wallet: each balance sits in a box with a pencil, so you can see it can be changed.'],
     '75.77': ['Live numbers is now called Wallet (the wallet button at the top).', 'The Coach Fin button at the top is a little smaller, to match the buttons beside it.'],
