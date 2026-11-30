@@ -14900,12 +14900,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.73, live: new Date(2026, 11, 1, 0, 30) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.74, live: new Date(2026, 11, 1, 0, 39) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.74': ['The small line above the Plans, Ledger and Owed titles is gone. Home still shows the date.'],
     '75.73': ['Live numbers: each credit card shows how much of its limit you are using, with a bar and a mark at your target (amber once it goes over). The Cards heading shows all cards together.'],
     '75.72': ['Live numbers: a move between your accounts right after you reconcile now shows in each account (it stayed on the old numbers).', 'Ledger: the move row drops the "moved from … unchanged" line.'],
     '75.71': ['Ledger: a move between your accounts now shows as one entry (From → To) instead of two. Edit or delete it there and both sides follow.'],
@@ -16017,17 +16018,12 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       kick = gd ? gd.textContent : '';
       title = gh && gh.textContent ? gh.textContent : 'Home';
     } else {
-      var d = null; try { d = insightsData(); } catch (e) { d = null; }
-      var win = d && d.cycle && d.cycle.start && d.cycle.end ? 'Cycle ' + dayMonth(d.cycle.start) + ' – ' + dayMonth(d.cycle.end) : '';
-      if (tab === 'money') {
-        var dl = d ? Number(d.cycleDaysLeft || d.daysLeft) || 0 : 0;
-        // v74.89: days left first — the header's + Plan narrows the line, so a cut trims the dates, not 'left'
-        kick = (dl ? dl + ' day' + (dl === 1 ? '' : 's') + ' left' : '') + (win ? (dl ? ' · ' : '') + win.replace(/^Cycle /, '') : '');
-        title = 'Bills & plans'; // v75.43: plain words
-      } else if (tab === 'ledger') { kick = win; title = 'Ledger'; }
-      else { kick = 'Splits and IOUs'; title = 'Owed'; }
+      // v75.74 (boss: 'remove those small phrases above owed, ledger, and plans e.g. "splits and ious"'): only
+      // Home keeps its kicker (today's date); the other tabs show the title alone
+      title = tab === 'money' ? 'Bills & plans' : tab === 'ledger' ? 'Ledger' : 'Owed';
     }
     k.textContent = kick; t.textContent = title;
+    k.hidden = !kick; // v75.74: no empty line above the title
     var hp = byId('hdPlan'); if (hp) hp.hidden = tab !== 'money'; // v74.89: + Plan on Committed only
   }
   // v74.24 look upgrade: Dark / Light (Settings → Appearance; fin.theme). The

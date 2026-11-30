@@ -1,3 +1,6 @@
+## 2026-12-01 - "remove those small phrases above owed, ledger, and plans e.g. "splits and ious" etc"
+Status: **done** - v75.74 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] renderHead: Plans (days left + cycle dates), Ledger (cycle dates) and Owed ("Splits and IOUs") lose the kicker; Home keeps today's date. The empty kicker is hidden so the title sits where the kicker was. check_site v75.74.
 ## 2026-12-01 - "mockup in live numbers showing util percent of the cc" -> "Build B"
 Status: **done** - v75.73 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Mockup with 3 options (sub-line %, bar + target tick, pill); the boss picked B.
