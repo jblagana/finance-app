@@ -1,0 +1,29 @@
+name: Verify live Owed review
+on:
+  push:
+    branches: [agent/review-owed-sync]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the public app and service worker
+        shell: bash
+        run: |
+          python - <<'PY'
+          import time, urllib.request
+          base = 'https://jblagana.github.io/finance-app/'
+          checks = {'app.js':['v: 75.69,','dialog.showModal()','Keep this device’s entries'], 'sw.js':['finances-pwa-v75.69'], 'index.html':['id="owedBackup-device"']}
+          for attempt in range(15):
+              try:
+                  for name, expected in checks.items():
+                      data = urllib.request.urlopen(base+name+'?release_check='+str(time.time_ns()),timeout=20).read().decode()
+                      if not all(s in data for s in expected): raise ValueError(name+' is still outdated')
+                  print('Public app, review controls and service worker verified at v75.69')
+                  break
+              except (OSError,ValueError) as exc:
+                  if attempt == 14: raise
+                  print(exc,flush=True)
+                  time.sleep(8)
+          PY
