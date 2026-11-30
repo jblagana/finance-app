@@ -14169,7 +14169,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       removedTxn: rm.txn, removedPlan: rm.plan, removedOwed: rm.owed,
       adj: state.adj, adjSig: state.adjSig || '' };
   }
-  function syncApplyRemote(remote) {
+  function syncApplyRemote(remote) { return applySyncBook(remote, null); }
+  function applySyncBook(remote, selectedOwed) {
         // v73.3: the merge — per record, newest wins; a tie keeps LOCAL.
         // (The design wall the plan warned about: the rule is timestamp
         //  comparison per record, and it is what the smoke pins below.)
@@ -14180,6 +14181,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           owed: state.owed, moneyLog: state.moneyLog,
           removedTxn: rmL.txn, removedPlan: rmL.plan, removedOwed: rmL.owed };
         var merged = syncMerge(local, remote);
+        if (selectedOwed) merged.owed = selectedOwed;
         var incoming = remote && remote.paymentQRs;
         var mine = paymentQRProfile();
         if (incoming && Number.isSafeInteger(incoming.revision) && incoming.revision > 0 &&
@@ -14406,7 +14408,103 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       });
     }).then(function () { cloudNote('Signed in. Set the passphrase below, then Sync now.'); })['catch'](function (e) { cloudNote('Sign-in failed: ' + (e && e.message ? e.message : e), true); });
   }
-  function cloudSync() {
+  function owedReviewRows(book) {
+    var rows = new Map();
+    (book && book.people || []).forEach(function (p) {
+      (p.entries || []).forEach(function (e) {
+        rows.set(JSON.stringify([p.id, e.id]), {person:p, entry:e});
+      });
+    });
+    return rows;
+  }
+  function owedReviewValue(row) {
+    var e = row.entry;
+    return JSON.stringify([e.d, e.dir, e.amt, e.note || '', e.mine || 0,
+      e.total || 0, e.cat || '', e.acc || '', e.txnId || '', e.theirsTxnId || '']);
+  }
+  function owedDifferences(device, cloud) {
+    var a = owedReviewRows(device), b = owedReviewRows(cloud);
+    return Array.from(new Set(Array.from(a.keys()).concat(Array.from(b.keys())))).sort().map(function (key) {
+      return {key:key, device:a.get(key), cloud:b.get(key)};
+    }).filter(function (d) {
+      return !d.device || !d.cloud || owedReviewValue(d.device) !== owedReviewValue(d.cloud);
+    });
+  }
+  function reviewOwedSync(diffs) {
+    var dialog = document.createElement('dialog');
+    dialog.className = 'owed-sync-review';
+    dialog.setAttribute('aria-labelledby', 'owed-review-title');
+    dialog.innerHTML = '<h2 id="owed-review-title">Review Owed changes</h2><p>Choose which entries to keep on this device and in your cloud account.</p>';
+    function add(tag, parent, text) {
+      var el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el;
+    }
+    function describe(row) {
+      if (!row) return 'Missing';
+      var e = row.entry;
+      return [e.d, (OWED_DIRS[e.dir] || {}).label, money(e.amt), e.note, e.cat, e.acc,
+        e.total ? 'Total ' + money(e.total) : '', e.mine ? 'My share ' + money(e.mine) : ''].filter(Boolean).join(' · ');
+    }
+    var choices = new Map();
+    var details = add('div', dialog, '');
+    diffs.forEach(function (d) {
+      var field = add('fieldset', details, '');
+      add('legend', field, (d.device || d.cloud).person.name);
+      ['device','cloud'].forEach(function (side) {
+        var text = (side === 'device' ? 'This device · ' : 'Cloud copy · ') + describe(d[side]);
+        if (d.device && d.cloud) {
+          var label = add('label', field, '');
+          var radio = document.createElement('input');
+          radio.type = 'radio'; radio.name = d.key;
+          radio.onchange = function () { choices.set(d.key, side); };
+          label.appendChild(radio); label.appendChild(document.createTextNode(text));
+        } else add('p', field, text);
+      });
+    });
+    var status = add('p', dialog, ''); status.setAttribute('role','status');
+    var actions = add('div', dialog, '');
+    return new Promise(function (resolve) {
+      function finish(value) { dialog.close(); dialog.remove(); resolve(value); }
+      function button(title, click) { var b = add('button', actions, title); b.type = 'button'; b.className = 'act ghost'; b.onclick = click; }
+      function choose(mode) {
+        var count = diffs.filter(function (d) { return mode !== 'all' && !d[mode]; }).length;
+        var edits = diffs.filter(function (d) { return d.device && d.cloud; }).length;
+        if (mode === 'all' && choices.size !== edits) { status.textContent = 'Choose a version for each edited entry.'; return; }
+        if ((count || edits) && !window.confirm('Remove ' + count + ' unique entries and resolve ' + edits + ' differing entries? Copies of both Owed books will be saved on this device first.')) return;
+        finish({mode:mode, choices:choices, backup:!!(count || edits)});
+      }
+      button('Keep all unique entries', function () { choose('all'); });
+      button('Keep this device’s entries', function () { choose('device'); });
+      button('Keep cloud entries', function () { choose('cloud'); });
+      button('Decide later', function () { finish(null); });
+      dialog.oncancel = function (ev) { ev.preventDefault(); finish(null); };
+      document.body.appendChild(dialog); dialog.showModal();
+    });
+  }
+  function resolvedOwedBook(local, remote, diffs, answer) {
+    var merged = syncMerge(local, remote).owed;
+    var people = new Map(merged.people.map(function (p) { return [p.id, Object.assign({}, p, {
+      entries:(p.entries || []).slice(), entryDeletes:Object.assign(Object.create(null), p.entryDeletes || {})
+    })]; }));
+    diffs.forEach(function (d) {
+      var original = (d.device || d.cloud).person;
+      var side = answer.mode === 'all' ? (answer.choices.get(d.key) || (d.device ? 'device' : 'cloud')) : answer.mode;
+      var selected = d[side], p = people.get(original.id);
+      if (!p && !selected) return;
+      if (!p) { p = Object.assign({}, original, {entries:[], entryDeletes:Object.create(null)}); people.set(p.id, p); }
+      var id = (d.device || d.cloud).entry.id;
+      var latest = Math.max(Date.now(), ...[d.device,d.cloud].filter(Boolean).map(function (r) { return Date.parse(recStamp(r.entry)) || 0; }),
+        Date.parse(p.entryDeletes[id]) || 0);
+      var stamp = new Date(latest + 1).toISOString();
+      p.entries = p.entries.filter(function (e) { return e.id !== id; });
+      if (selected) { delete p.entryDeletes[id]; p.entries.push(Object.assign({}, selected.entry, {syncAt:stamp})); }
+      else p.entryDeletes[id] = stamp;
+    });
+    return Object.assign({}, merged, {people:Array.from(people.values())});
+  }
+  function cloudSync() { return cloudSyncReviewed(false); }
+  function cloudSyncReviewed(manual) {
+    var pauseKey = cloudUser && 'fin.owed.syncPaused.' + cloudUser.uid;
+    if (pauseKey && localStorage.getItem(pauseKey) && manual !== true) { cloudNote('Owed review paused. Tap Sync now to resume.'); return Promise.resolve(); }
     if (cloudBusy) { cloudPullPending = true; return Promise.resolve(); }
     var pass = cloudRead().pass || '';
     if (!cloudUser) return Promise.resolve();
@@ -14415,6 +14513,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     cloudBusy = true; cloudPullPending = false; cloudNote('Syncing…');
     var uid = cloudUser.uid, pulled = null, sentSig = null, readEnvelope = null;
     var ref = cloudFb.db.collection('finai').doc(uid);
+    var paused = false, resolved = null;
     function sameAccount() { return cloudUser && cloudUser.uid === uid && cloudRead().pass === pass; }
     return ref.get().then(function (snap) {
       if (!snap.exists || !snap.data().env) return null;
@@ -14422,9 +14521,28 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       return syncDecrypt(JSON.parse(readEnvelope), pass).then(null, function () { throw new Error('wrong passphrase for this account (nothing was changed)'); });
     }).then(function (remote) {
       if (!sameAccount()) return;
-      pulled = remote; return remote ? syncApplyRemote(remote) : null;
+      pulled = remote;
+      if (!remote) return;
+      var before = JSON.stringify(state.owed), diffs = owedDifferences(state.owed, remote.owed);
+      if (!diffs.length) { localStorage.removeItem(pauseKey); return syncApplyRemote(remote); }
+      // Leave both books untouched until the decision and both snapshots are still current.
+      localStorage.setItem(pauseKey, '1');
+      return reviewOwedSync(diffs).then(function (answer) {
+        if (!sameAccount() || !answer) { paused = true; cloudNote('Owed review paused. Tap Sync now to resume.'); return; }
+        return ref.get({source:'server'}).then(function (latest) {
+          if (!sameAccount() || !latest.exists || latest.data().env !== readEnvelope || JSON.stringify(state.owed) !== before) {
+            paused = true; cloudNote('An Owed copy changed. Tap Sync now to review again.'); return;
+          }
+          if (answer.backup) {
+            localStorage.setItem('fin.owed.reviewBackup.' + uid, JSON.stringify({device:state.owed, cloud:remote.owed, at:new Date().toISOString()}));
+          }
+          resolved = resolvedOwedBook(syncBuildObj(), remote, diffs, answer);
+          localStorage.removeItem(pauseKey);
+          return applySyncBook(remote, resolved);
+        });
+      });
     }).then(function () {
-      if (!sameAccount()) return;
+      if (paused || !sameAccount()) return;
       var obj = syncBuildObj();
       sentSig = cloudSigNow();
       var same = pulled && JSON.stringify([pulled.base, pulled.txns, pulled.plans, pulled.owed, pulled.moneyLog, pulled.paymentQRs || { revision: 0, codes: [] }]) === sentSig;
@@ -14487,7 +14605,19 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var v = (byId('cloudPass') || {}).value || ''; if (v.length < 6) { cloudNote('Use at least 6 characters.', true); return; }
       cloudWrite({ pass: v }); byId('cloudPass').value = ''; cloudNote('Passphrase saved on this phone. Use the same one on every device.'); cloudSync();
     };
-    var bn = byId('cloudNow'); if (bn) bn.onclick = function () { cloudSync(); };
+    var bn = byId('cloudNow'); if (bn) bn.onclick = function () { cloudSyncReviewed(true); };
+    ['device','cloud'].forEach(function (side) {
+      var btn = byId('owedBackup-' + side);
+      if (btn) btn.onclick = function () {
+        var record = cloudUser && JSON.parse(localStorage.getItem('fin.owed.reviewBackup.' + cloudUser.uid) || 'null');
+        if (!record) { cloudNote('No review backup on this device.'); return; }
+        var book = record[side] || {people:[]};
+        var data = {app:'finances-pwa', exportedAt:record.at, sections:['owed'], owed:book.people, owedSort:book.sort};
+        var url = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:'application/json'}));
+        var a = document.createElement('a'); a.href = url; a.download = 'owed-before-review-' + side + '.json'; a.click();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      };
+    });
     var bo = byId('cloudOutBtn'); if (bo) bo.onclick = function () {
       cloudWrite({ on: null, pass: null, last: null }); cloudSig = '';
       if (cloudFb) cloudFb.auth.signOut(); cloudUser = null; cloudEnv = ''; cloudWatch(); cloudPaint(); cloudNote('Signed out. Your data stays on this phone.');
@@ -14619,12 +14749,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.68, live: new Date(2026, 10, 28, 23, 31) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.69, live: new Date(2026, 10, 30, 8, 26) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.69': ['Cloud sync asks you to review differing Owed entries before copying changes between devices.'],
     '75.68': ['Owed entries sync individually across devices. Recover missing Owed entries from a JSON backup in Settings.'],
     '75.67': ['Add a person, open your payment QRs, or paste an invite from one row above People.'],
     '75.66': ['Payment QRs added on different devices are kept together. Deleted QRs stay removed after sync. Confirmed starting balances no longer repeat on Owed cards.'],
