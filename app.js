@@ -14169,7 +14169,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       removedTxn: rm.txn, removedPlan: rm.plan, removedOwed: rm.owed,
       adj: state.adj, adjSig: state.adjSig || '' };
   }
-  function syncApplyRemote(remote, selectedOwed) {
+  function syncApplyRemote(remote) { return applySyncBook(remote, null); }
+  function applySyncBook(remote, selectedOwed) {
         // v73.3: the merge — per record, newest wins; a tie keeps LOCAL.
         // (The design wall the plan warned about: the rule is timestamp
         //  comparison per record, and it is what the smoke pins below.)
@@ -14500,7 +14501,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     });
     return Object.assign({}, merged, {people:Array.from(people.values())});
   }
-  function cloudSync(manual) {
+  function cloudSync() { return cloudSyncReviewed(false); }
+  function cloudSyncReviewed(manual) {
     var pauseKey = cloudUser && 'fin.owed.syncPaused.' + cloudUser.uid;
     if (pauseKey && localStorage.getItem(pauseKey) && manual !== true) { cloudNote('Owed review paused. Tap Sync now to resume.'); return Promise.resolve(); }
     if (cloudBusy) { cloudPullPending = true; return Promise.resolve(); }
@@ -14536,7 +14538,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           }
           resolved = resolvedOwedBook(syncBuildObj(), remote, diffs, answer);
           localStorage.removeItem(pauseKey);
-          return syncApplyRemote(remote, resolved);
+          return applySyncBook(remote, resolved);
         });
       });
     }).then(function () {
@@ -14603,7 +14605,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var v = (byId('cloudPass') || {}).value || ''; if (v.length < 6) { cloudNote('Use at least 6 characters.', true); return; }
       cloudWrite({ pass: v }); byId('cloudPass').value = ''; cloudNote('Passphrase saved on this phone. Use the same one on every device.'); cloudSync();
     };
-    var bn = byId('cloudNow'); if (bn) bn.onclick = function () { cloudSync(true); };
+    var bn = byId('cloudNow'); if (bn) bn.onclick = function () { cloudSyncReviewed(true); };
     ['device','cloud'].forEach(function (side) {
       var btn = byId('owedBackup-' + side);
       if (btn) btn.onclick = function () {
