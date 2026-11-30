@@ -2755,6 +2755,9 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.82 (boss: 'in wallet remove tap a ... wallet.'): the Wallet's 'Tap a number to match it to your bank or wallet.' hint is gone",
+          'id="liveHint"' not in html and "Tap a number to match it" not in html and "byId('liveHint')" not in js
+          and "'75.82': [" in js)
     check("v75.81 (boss: 'clicking the link icon in the owed tab pops the keyboard but didnt push up the paste an invite card, fix that, and all other similar issues'): kbLift lifts whichever overlay holds the focused field (any .sheet, #coachOv, the confirm dialogs) above the keyboard and scrolls the field into view; closeSheets un-lifts",
           "var KB_HOSTS = '.sheet,#coachOv,#confirmDlg,#skipChooserDlg';" in js and "function kbLift()" in js and "function kbFieldIntoView(a, host)" in js
           and "document.addEventListener('focusin', function (ev) { if (kbIsField(ev.target)) kbLiftSoon(); });" in js

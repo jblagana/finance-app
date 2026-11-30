@@ -1394,9 +1394,8 @@
     openSheet('liveSheet');
     reconRender();
     var has = !!reconCardHTML();
-    var le = byId('liveEmpty'), lh = byId('liveHint');
+    var le = byId('liveEmpty'); // v75.82: the 'Tap a number...' hint is gone
     if (le) le.style.display = has ? 'none' : '';
-    if (lh) lh.style.display = has ? '' : 'none';
   }
   function reconToggle() { reconOpen = !reconOpen; reconRender(); }
   // v73.86: the card's full HTML, extracted from reconRender so the
@@ -15024,12 +15023,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.81, live: new Date(2026, 11, 1, 3, 1) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.82, live: new Date(2026, 11, 1, 3, 27) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.82': ['Wallet: the "Tap a number to match it to your bank or wallet" line at the top is gone.'],
     '75.81': ['The keyboard no longer covers what you are typing in: Paste an invite (the link button in Owed), the Add sheet\u2019s note, plans, Settings, Your numbers, the Coach chat and the other pop-ups now ride up above the keyboard, like the Wallet.'],
     '75.80': ['Wallet: closing it after tapping a balance you did not change puts that balance back in its box with the pencil.', 'Wallet: the sheet rides up above the keyboard the moment you tap a balance, so the field and its buttons stay in view.'],
     '75.79': ['Ledger: a friend\u2019s share (or a payback) from Owed is titled with the entry\u2019s note, like "Gocha \u00b7 Vhal\u2019s share", with the category and how it was paid under it.'],

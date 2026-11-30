@@ -1,3 +1,6 @@
+## 2026-12-01 - "in wallet remove "tap a ... wallet.""
+Status: **done** - v75.82 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Removed #liveHint ("Tap a number to match it to your bank or wallet.") from the Wallet sheet and its show/hide in openLive. check_site v75.82.
 ## 2026-12-01 - "clciking the link icon in the owed tab pops the keyboard but didnt push up the "paste an invite card", fix that, and all other similar issues"
 Status: **done** - v75.81 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] v75.80's Wallet-only liveLift became kbLift for every overlay with a typed field: any .sheet (Connect / Paste an invite, Add, plan, plan edit, Settings, Your numbers, Wallet), #coachOv (chat input) and the confirm dialogs. On focusin and visualViewport resize/scroll, the overlay holding the focused field gets bottom = keyboard height (!important, for #coachOv) and a sheet's max-height = the visible height; the field scrolls into view in its nearest scroll box. closeSheets and blur un-lift. Headless test per overlay with a simulated iOS keyboard; check_site v75.81 (v75.80 retargeted).
