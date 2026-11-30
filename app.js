@@ -1411,7 +1411,7 @@
     var dueLbl = cc ? dayMonth(cc.dueDate) : '';
     var open = reconOpen || !!(reconState && reconState.touch) || !!(openSheetEl && openSheetEl.id === 'liveSheet'); // v75.75: always open in the sheet
     var h = '<section class="card ln' + (open ? '' : ' folded') + '">'
-      + '<div class="lnhead" id="lnHead"><h2 style="margin-top:0">Live numbers</h2><span class="lnchev' + (open ? ' open' : '') + '">\u25b8</span></div>'
+      + '<div class="lnhead" id="lnHead"><h2 style="margin-top:0">Wallet</h2><span class="lnchev' + (open ? ' open' : '') + '">\u25b8</span></div>'
       + '<div class="lnbody">';
     if (d.hasCards) {
       // v75.73 (boss: 'mockup in live numbers showing util percent of the cc' -> option B): each card gets a
@@ -2573,7 +2573,7 @@
     var acc = findAdjAccount(e.m);
     var amt = money(Math.abs(Number(e.n) || 0));
     confirmAsk(e.k === 'r'
-      ? 'Remove this <b>reset record</b>? Only the ledger row is removed — your live numbers are untouched — you can undo right after.'
+      ? 'Remove this <b>reset record</b>? Only the ledger row is removed — your Wallet is untouched — you can undo right after.'
       : acc
         ? 'Undo this balance override? The <b>Adjustment</b> record is removed and <b>' + esc(e.m || 'the account') + '</b> goes back by <b>' + amt + '</b> — you can undo right after.'
         : 'Remove this <b>Adjustment</b> record? ' + esc(e.m || 'The account') + ' is no longer in Your numbers, so only the ledger row is removed — you can undo right after.',
@@ -14949,12 +14949,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.76, live: new Date(2026, 11, 1, 0, 58) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.77, live: new Date(2026, 11, 1, 2, 33) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.77': ['Live numbers is now called Wallet (the wallet button at the top).', 'The Coach Fin button at the top is a little smaller, to match the buttons beside it.'],
     '75.76': ['Owed: after you type a Total, a "Split it? … each" line fills Mine and Theirs 50:50 with one tap (it shows while both are empty).'],
     '75.75': ['Live numbers opens from the wallet button at the top of every tab (it left the Ledger). The Coach, Live numbers and Settings buttons share one tidy group.', 'Plans: + Add plan is now a full-width button under the summary instead of in the header.'],
     '75.74': ['The small line above the Plans, Ledger and Owed titles is gone. Home still shows the date.'],

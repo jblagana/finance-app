@@ -1765,7 +1765,7 @@ def main():
           and "function renderPace" not in js
           and "function reconStartEdit(id) {" in js
           and "reconStartEdit: reconStartEdit" in js
-          and "Live numbers" in js
+          and "<h2 style=\"margin-top:0\">Wallet</h2>" in js  # v75.77: renamed
           and "class=\"lngrp\">Cards' + (lSum > 0" in js
           and "class=\"lngrp\">Cash &amp; Debit</div>" in js
           and "livchip" not in js
@@ -2755,6 +2755,10 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.77 (boss: 'shrink the bot size on the topbar a little to match the size of the icons beside it. rename live numbers to wallet'): the header bot svg is 27px (was 34); Live numbers is Wallet (sheet title, button label, card heading)",
+          'viewBox="0 0 64 64" width="27" height="27"' in html and 'aria-label="Wallet"' in html and 'id="liveTitle">Wallet<' in html
+          and 'Live numbers' not in re.sub(r'<!--.*?-->', '', html, flags=re.S)
+          and "'75.77': [" in js and "PART 112: v75.77" in smoke)
     check("v75.76 (boss: 'in owed, mockup for entry form with option to split 50:50 when i type in total' -> 'c'): a 'Split it? X each' line under Total (ipf / tpf, valid total, Mine and Theirs empty) fills both halves in one tap without closing the form",
           'class="oent-half" data-ow-half hidden' in js and "function owedHalfHint(form, dir)" in js and "function owedHalfFill(form)" in js
           and "!b.hasAttribute('data-ow-half')) owedActAt" in js and ".oent-half[hidden]{display:none}" in html

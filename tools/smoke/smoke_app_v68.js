@@ -2090,7 +2090,7 @@ waitReady().then(async function (F) {
       // ---- v73.75: the COMPACT Live-numbers card (one card, two groups,
       // tap-to-edit, no LIVE chips, no audit-only note, Will-file box only
       // while editing) ----
-      ok(reconEl29.innerHTML.indexOf('Live numbers') !== -1, 'v73.75: the compact card is titled Live numbers');
+      ok(reconEl29.innerHTML.indexOf('>Wallet<') !== -1, 'v73.75: the compact card is titled Wallet (v75.77 rename)');
       ok((reconEl29.innerHTML.match(/class="lngrp"/g) || []).length === 2, 'v73.75: the card has the Cards + Cash & Debit groups (got ' + (reconEl29.innerHTML.match(/class="lngrp"/g) || []).length + ')');
       ok(reconEl29.innerHTML.indexOf('livchip') === -1, 'v73.75: no LIVE chips in the compact card');
       ok(reconEl29.innerHTML.indexOf('Reconcile rows are audit-only') === -1, 'v73.75: the audit-only note is gone');
@@ -4832,6 +4832,10 @@ waitReady().then(async function (F) {
       ok(h111.mine === 600 && h111.theirs === 600, 'v75.76: 1,200 splits 600 / 600');
       ok(o111.mine === 600.63 && o111.theirs === 600.62 && Math.abs(o111.mine + o111.theirs - 1201.25) < 0.001, 'v75.76: an odd centavo goes to Mine, the parts add up');
       ok(Math.abs(c111.mine + c111.theirs - 0.03) < 0.001 && c111.theirs === 0.01, 'v75.76: tiny totals still add up');
+      // ============ PART 112: v75.77 - Live numbers is Wallet ============
+      console.log('\n== PART 112: v75.77 - Wallet ==');
+      var h112 = F.reconCardHTML ? F.reconCardHTML() : '';
+      ok(typeof h112 === 'string' && h112.indexOf('Live numbers') < 0, 'v75.77: the card no longer says Live numbers');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

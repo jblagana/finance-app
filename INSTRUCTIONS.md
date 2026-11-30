@@ -1,3 +1,8 @@
+## 2026-12-01 - "shrink the bot size on the topbar a little to match the size of the icons beside it. rename "live numbers" to "wallet"."
+Status: **done** - v75.77 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Header bot svg 34 -> 27 px, closer to the 22 px wallet and gear.
+- [x] Live numbers -> Wallet: sheet title, button aria-label, card heading, the reset-record confirm. Old release notes keep the old name. check_site v75.77 (v73.75 retargeted), smoke PART 112.
+- [ ] Mockup sent: Ledger rows with the note as the main label and category · method under it; Wallet amounts as visible input boxes.
 ## 2026-12-01 - "in owed, mockup for entry form with option to split 50:50 when i type in total" -> "c"
 Status: **done** - v75.76 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Mockup with 3 options (chip, split switch, one-tap line); the boss picked C.

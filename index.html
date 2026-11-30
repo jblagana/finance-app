@@ -1155,7 +1155,7 @@ button.cmbtn.o{background:transparent;border:1px solid var(--line);color:var(--i
 .hgrp>button{width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;position:relative}
 .hgrp>button+button::after{content:"";position:absolute;left:0;top:13px;bottom:13px;width:1px;background:var(--line)}
 .hgrp>button:active{background:var(--card2)}
-.hgrp .hd-led{border-color:var(--card)}
+.hgrp .hd-led{border-color:var(--card);right:7px;top:8px;width:8px;height:8px} /* v75.77: hugs the smaller bot */
 #liveSheet .ln .lnhead{display:none}
 #liveSheet .ln{border:0;background:transparent;padding:0;margin:0;box-shadow:none}
 .sumrow .sum{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -1932,10 +1932,10 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
       <!-- v75.75 (boss: 'both a' + '1, but bot first then live then settings'): one grouped pill - Coach Fin, Live numbers, Settings -->
       <div class="hgrp">
       <button class="hd-b" id="hdCoach" type="button" aria-label="Open Coach Fin">
-        <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><line x1="32" y1="15" x2="32" y2="10" stroke="#a0d1b4" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="7.5" r="3.5" fill="#ffc45c"/><rect x="4" y="29" width="7" height="13" rx="3.5" fill="#a0d1b4"/><rect x="53" y="29" width="7" height="13" rx="3.5" fill="#a0d1b4"/><rect x="10" y="15" width="44" height="38" rx="13" fill="#8bc5a0"/><rect x="16" y="21" width="32" height="26" rx="10" fill="#101828"/><circle cx="26" cy="32" r="5" fill="#cdd9f2"/><circle cx="38" cy="32" r="5" fill="#cdd9f2"/><g class="hd-eyes"><circle cx="27.2" cy="33.4" r="2.3" fill="#16233d"/><circle cx="39.2" cy="33.4" r="2.3" fill="#16233d"/><circle cx="28.4" cy="30.6" r="1.1" fill="#ffffff"/><circle cx="40.4" cy="30.6" r="1.1" fill="#ffffff"/><animateTransform attributeName="transform" attributeType="XML" type="translate" values="0 0; 2.4 0; -2.4 0; 1.6 1.6; -1.4 1; 0 0" keyTimes="0;0.22;0.44;0.66;0.82;1" dur="3.4s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1"/></g><circle cx="21" cy="38.5" r="2" fill="#f2a2b4"/><circle cx="43" cy="38.5" r="2" fill="#f2a2b4"/><path d="M27.5 40.5q4.5 3.5 9 0" stroke="#37d39b" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 64 64" width="27" height="27" aria-hidden="true"><line x1="32" y1="15" x2="32" y2="10" stroke="#a0d1b4" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="7.5" r="3.5" fill="#ffc45c"/><rect x="4" y="29" width="7" height="13" rx="3.5" fill="#a0d1b4"/><rect x="53" y="29" width="7" height="13" rx="3.5" fill="#a0d1b4"/><rect x="10" y="15" width="44" height="38" rx="13" fill="#8bc5a0"/><rect x="16" y="21" width="32" height="26" rx="10" fill="#101828"/><circle cx="26" cy="32" r="5" fill="#cdd9f2"/><circle cx="38" cy="32" r="5" fill="#cdd9f2"/><g class="hd-eyes"><circle cx="27.2" cy="33.4" r="2.3" fill="#16233d"/><circle cx="39.2" cy="33.4" r="2.3" fill="#16233d"/><circle cx="28.4" cy="30.6" r="1.1" fill="#ffffff"/><circle cx="40.4" cy="30.6" r="1.1" fill="#ffffff"/><animateTransform attributeName="transform" attributeType="XML" type="translate" values="0 0; 2.4 0; -2.4 0; 1.6 1.6; -1.4 1; 0 0" keyTimes="0;0.22;0.44;0.66;0.82;1" dur="3.4s" repeatCount="indefinite" calcMode="spline" keySplines="0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1;0.42 0 0.58 1"/></g><circle cx="21" cy="38.5" r="2" fill="#f2a2b4"/><circle cx="43" cy="38.5" r="2" fill="#f2a2b4"/><path d="M27.5 40.5q4.5 3.5 9 0" stroke="#37d39b" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
         <span class="hd-led" id="hdLed" aria-hidden="true"></span>
       </button>
-      <button class="hd-live" id="hdLive" type="button" aria-label="Live numbers"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a1 1 0 0 1 1 1v2.5"/><path d="M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M20 9.5h-4a2.5 2.5 0 0 0 0 5h4z"/><circle cx="16.3" cy="12" r=".9" fill="currentColor"/></svg></button>
+      <button class="hd-live" id="hdLive" type="button" aria-label="Wallet"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a1 1 0 0 1 1 1v2.5"/><path d="M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M20 9.5h-4a2.5 2.5 0 0 0 0 5h4z"/><circle cx="16.3" cy="12" r=".9" fill="currentColor"/></svg></button>
       <button class="gear" id="setBtn" type="button" aria-label="Settings">⚙&#xFE0E;</button>
       </div>
     </div>
@@ -2153,7 +2153,7 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
   <div class="sheet-b"><div id="connBody"></div></div>
 </div>
 <div id="liveSheet" class="sheet" role="dialog" aria-labelledby="liveTitle">
-  <div class="sheet-h"><div class="t" id="liveTitle">Live numbers</div>
+  <div class="sheet-h"><div class="t" id="liveTitle">Wallet</div>
     <button id="liveClose" class="sheet-x" type="button" aria-label="Close">✕</button></div>
   <div class="sheet-b"><p class="note" id="liveHint" style="margin:0 0 10px">Tap a number to match it to your bank or wallet.</p><div id="reconcile" style="display:none"></div><p class="note" id="liveEmpty" style="display:none;margin:0">Add your cards and accounts in Settings → Your numbers to see them here.</p></div>
 </div>
