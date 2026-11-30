@@ -2741,6 +2741,9 @@ def main():
     check("v75.71 (boss: 'for move transactions, keep it as one entry in the ledger instead of 2 entries'): mlMovePairs folds a move's two legs into one Ledger row (From -> To, no sign); delete names the move",
           "function mlMovePairs(log)" in js and "mvHide[e.tid]) return false; // v75.71" in js
           and "Delete the move <b>" in js and ".ml-mv{" in html and "'75.71': [" in js and "PART 107: v75.71" in smoke)
+    check("v75.72 (boss: 'remove the statement \"... moved from ... unchanged.\"' + 'the live numbers view arent updateing with move'): the move row has no moved-from line; Live numbers counts cashBy even when every overlay total nets to 0 (a move right after a reconcile)",
+          "your liquid total is unchanged</span>" not in js and "function cashByAny()" in js and "(adjActive() || cashByAny())" in js
+          and "for (var k2 in cb) if (cb[k2]) return false;" in js and "'75.72': [" in js and "PART 108: v75.72" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)

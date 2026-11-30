@@ -1,3 +1,8 @@
+## 2026-12-01 - "remove the statement "... moved from ... unchanged." also, the "live numbers" view arent updateing with move"
+Status: **done** - v75.72 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] The move row drops the details line (only "recorded only" stays, when it applies).
+- Cause: reconData applied the per-account split (adj.cashBy) only when adjActive() - adj.cash / free / card nonzero. A reconcile zeroes the overlay; a move after it nets all three to 0, so every account showed its reconciled number while cashBy held the move. Reproduced on the boss's data.
+- [x] reconData also applies cashBy when any entry is nonzero (cashByAny); adjEmpty counts cashBy too, so editing / deleting that move after a reconcile also moves the accounts. Smoke PART 108; check_site v75.72.
 ## 2026-12-01 - "for move transactions, keep it as one entry in the ledger instead of 2 entries"
 Status: **done** - v75.71 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Ledger: a move (two linked legs, t.xfer) lists as ONE row - the From leg's row, titled Move, sub "From -> To", amount with no sign (.ml-mv), details "X moved from A to B - your liquid total is unchanged". The To leg's row is hidden while the From row is listed (mlMovePairs); a lone leg still shows on its own.

@@ -1158,6 +1158,7 @@
     if (p.length === 3) return [p[0], p[1]].join('|'); // v74.45: total|owed|prepay -> total|owed (no false rebase on upgrade)
     return sig;
   }
+  function cashByAny() { var cb = (state.adj && state.adj.cashBy) || {}; for (var k in cb) if (cb[k]) return true; return false; } // v75.72
   function adjActive() { return !!(state.adj.cash || state.adj.free || state.adj.card); }
   // v73.45 (the 1k-phantom root cause): is the overlay FULLY empty? A delete
   // reverses the txn's overlay effect — but if the overlay is empty (nothing
@@ -1170,6 +1171,8 @@
     if (a.cash || a.free || a.card || a.prepay) return false;
     var pb = a.prepayBy || {};
     for (var k in pb) if (pb[k]) return false;
+    var cb = a.cashBy || {}; // v75.72: a move after a reconcile nets every total to 0 but still moved money between accounts
+    for (var k2 in cb) if (cb[k2]) return false;
     return true;
   }
   function setServerSnapshot(snap) {
@@ -1322,7 +1325,7 @@
     var otherLive = 0;
     var debRows = otherDebits.map(function (a) {
       var baseV = Number(a.value) || 0;
-      var live = adjActive()
+      var live = (adjActive() || cashByAny()) // v75.72: a move alone (totals net 0) still moves the accounts
         ? (cashByUsable
             ? r2(baseV - (cashBy[a.name] || 0))
             : r2(baseV - r2(state.adj.cash * baseV / baseDebitSum)))
@@ -3696,7 +3699,7 @@
           wTxt = ' · ' + esc(e.m || '') + ' → ' + esc(mvT2.account || '');
           subTxt = noteTxt || ((e.m || '') + ' → ' + (mvT2.account || ''));
           extra = e.ro ? '<span class="ml-f">recorded only — that balance already included it</span>'
-            : '<span class="ml-f">' + money(e.n) + ' moved from ' + esc(e.m || '') + ' to ' + esc(mvT2.account || '') + ' — your liquid total is unchanged</span>';
+            : ''; // v75.72 (boss: 'remove the statement "... moved from ... unchanged."')
         }
         var badge = ow ? '<span class="ml-badge" style="--bb:' + ow.av.bg + ';--bf:' + ow.av.fg + '">' + esc(ow.av.ch) + '</span>' : '';
         // v74.83 (boss: 'make the chip visible from the main entry view so its easy to see which ones have
@@ -14874,12 +14877,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.71, live: new Date(2026, 11, 1, 0, 12) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.72, live: new Date(2026, 11, 1, 0, 20) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.72': ['Live numbers: a move between your accounts right after you reconcile now shows in each account (it stayed on the old numbers).', 'Ledger: the move row drops the "moved from … unchanged" line.'],
     '75.71': ['Ledger: a move between your accounts now shows as one entry (From → To) instead of two. Edit or delete it there and both sides follow.'],
     '75.70': [
       'Owed: the + Entry form no longer closes and clears itself while you type - a card you are busy in waits until you save, cancel or close it.',

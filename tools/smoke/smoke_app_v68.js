@@ -4791,9 +4791,26 @@ waitReady().then(async function (F) {
       F.renderMoneyLog();
       var h107 = String(byIdStub('mlBody').innerHTML || '');
       ok(h107.indexOf('data-ml-del="' + ids107[0] + '"') >= 0 && h107.indexOf('data-ml-del="' + ids107[1] + '"') < 0, 'v75.71: one row (the To leg is not listed)');
-      ok(h107.indexOf('class="ml-mv"') >= 0 && h107.indexOf('moved from LandBank to Cash') >= 0, 'v75.71: the row reads From -> To with no sign');
+      ok(h107.indexOf('class="ml-mv"') >= 0 && h107.indexOf('LandBank → Cash') >= 0 && h107.indexOf('moved from') < 0, 'v75.71/72: the row reads From -> To with no sign, no moved-from line');
       F.deleteTxnFromLog(ids107[0]); await sleep(80);
       ok(!st.txns.some(function (t) { return ids107.indexOf(t.id) >= 0; }), 'v75.71: deleting the one row removes both legs');
+      // ============ PART 108: v75.72 - a move right after a reconcile shows in Live numbers ============
+      console.log('\n== PART 108: v75.72 - Live numbers follows a move on an empty overlay ==');
+      var adj108 = JSON.parse(JSON.stringify(st.adj));
+      st.adj = { cash: 0, free: 0, card: 0, prepay: 0, prepayBy: {}, cashBy: {}, mv: adj108.mv, lastRebaseAt: Date.now() };
+      var r108 = F.reconData();
+      var lv108 = function (d, n) { var v = null; (d && d.debits || []).forEach(function (r) { if (r.name === n) v = r.live; }); return v; };
+      if (r108 && lv108(r108, 'LandBank') != null) {
+        var lb108 = lv108(r108, 'LandBank'), ca108 = lv108(r108, 'Cash'), tot108 = r108.totalLive;
+        var ids108 = await F.addMove('LandBank', 'Cash', 108, F.todayISO(), ''); await sleep(60);
+        var r108b = F.reconData();
+        ok(Math.abs(lv108(r108b, 'LandBank') - (lb108 - 108)) < 0.005 && Math.abs(lv108(r108b, 'Cash') - (ca108 + 108)) < 0.005 && Math.abs(r108b.totalLive - tot108) < 0.005,
+          'v75.72: LandBank -108, Cash +108, total unchanged (it stayed put before)');
+        F.deleteTxnFromLog(ids108[0]); await sleep(80);
+        var r108c = F.reconData();
+        ok(Math.abs(lv108(r108c, 'LandBank') - lb108) < 0.005 && Math.abs(lv108(r108c, 'Cash') - ca108) < 0.005, 'v75.72: deleting the move puts both back');
+      } else ok(true, 'v75.72: (no LandBank account in this book - skipped)');
+      st.adj = adj108;
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
