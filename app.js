@@ -1404,9 +1404,16 @@
       + '<div class="lnhead" id="lnHead"><h2 style="margin-top:0">Live numbers</h2><span class="lnchev' + (open ? ' open' : '') + '">\u25b8</span></div>'
       + '<div class="lnbody">';
     if (d.hasCards) {
-      h += '<div class="lngrp">Cards</div>';
+      // v75.73 (boss: 'mockup in live numbers showing util percent of the cc' -> option B): each card gets a
+      // used-% bar with its target tick (green at / under the target, amber over); the group label carries
+      // the all-cards %
+      var uSum = 0, lSum = 0;
+      d.cards.forEach(function (c) { if (c.limit > 0) { uSum += Math.max(0, c.live); lSum += c.limit; } });
+      h += '<div class="lngrp">Cards' + (lSum > 0 ? ' · ' + lnPct(uSum / lSum * 100) + ' used of ' + lnMoney0(lSum) : '') + '</div>';
       d.cards.forEach(function (c) {
-        h += reconRowHTML({ id: c.name, name: c.name, live: c.live, sub2: 'limit ' + money(c.limit) + (dueLbl ? ' · due ' + dueLbl : '') });
+        var u = lnUtil(c);
+        h += reconRowHTML({ id: c.name, name: c.name, live: c.live, bar: u ? u.bar : '',
+          sub2: u ? u.sub + (dueLbl ? ' · due ' + dueLbl : '') : 'limit ' + money(c.limit) + (dueLbl ? ' · due ' + dueLbl : '') });
       });
     }
     if (d.hasCash) {
@@ -1515,6 +1522,22 @@
       ? '<div class="recondelta ' + (d > 0 ? 'up' : 'dn') + '">' + (d > 0 ? '+' : '\u2212') + money(Math.abs(d)) + filLine + '</div>'
       : '';
   }
+  // v75.73: Live numbers' card use (option B)
+  function lnMoney0(v) { return money(v).replace(/\.00$/, '').replace(/^PHP /, ''); }
+  function lnPct(x) { var r = Math.round(x * 10) / 10; return (r % 1 ? r.toFixed(1) : String(Math.round(r))) + '%'; }
+  function lnUtil(c) {
+    if (!(c && c.limit > 0)) return null;
+    var acc = null;
+    ((state.base && state.base.accounts) || []).forEach(function (a) { if (a.kind === 'card' && a.name === c.name) acc = a; });
+    var tgt = cardUtilOf(acc, state.base) * 100;
+    var pct = Math.max(0, c.live) / c.limit * 100;
+    var over = tgt > 0 && Math.round(pct * 10) > Math.round(tgt * 10);
+    var cls = over ? 'lnu-wn' : 'lnu-ok';
+    var bar = '<div class="lnubar"><div class="lnufill ' + cls + '" style="width:' + Math.min(100, r2(pct)) + '%"></div>' +
+      (tgt > 0 ? '<div class="lnutick" style="left:' + Math.min(100, r2(tgt)) + '%"></div>' : '') + '</div>';
+    var sub = '<span class="' + cls + '">' + lnPct(pct) + '</span> of ' + lnMoney0(c.limit) + (tgt > 0 ? ' · target ' + lnPct(tgt) : '');
+    return { pct: pct, tgt: tgt, over: over, bar: bar, sub: sub };
+  }
   function reconRowHTML(a) {
     var editing = reconState && reconState.touch === a.id;
     var cur = (editing && reconState.vals[a.id] != null) ? reconState.vals[a.id] : a.live;
@@ -1534,7 +1557,7 @@
       ? '<input type="text" autocomplete="off" placeholder="0.00, or a quick sum like 300-125+10" value="' + esc(reconInputValue(a.id)) + '" data-recon="' + esc(a.id) + '">'
       : '<b>' + money(cur) + '</b>';
     return '<div class="lnrow' + (a.isChild ? ' child' : '') + (a.isTotal ? ' total' : '') + '" data-recon="' + esc(a.id) + '">'
-      + '<div class="lnnm">' + esc(a.name) + (a.sub2 ? '<div class="sub2">' + a.sub2 + '</div>' : '') + '</div>'
+      + '<div class="lnnm">' + esc(a.name) + (a.bar || '') + (a.sub2 ? '<div class="sub2">' + a.sub2 + '</div>' : '') + '</div>'
       + '<div class="lnr">' + amt + delta + '</div></div>';
   }
   // The audit row — k='a' (the Adjustment family: signed n, before = f − n /
@@ -14877,12 +14900,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.72, live: new Date(2026, 11, 1, 0, 20) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.73, live: new Date(2026, 11, 1, 0, 30) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.73': ['Live numbers: each credit card shows how much of its limit you are using, with a bar and a mark at your target (amber once it goes over). The Cards heading shows all cards together.'],
     '75.72': ['Live numbers: a move between your accounts right after you reconcile now shows in each account (it stayed on the old numbers).', 'Ledger: the move row drops the "moved from … unchanged" line.'],
     '75.71': ['Ledger: a move between your accounts now shows as one entry (From → To) instead of two. Edit or delete it there and both sides follow.'],
     '75.70': [
@@ -16792,7 +16816,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     setPlans: function (ps) { state.plans = ps; }, // v73.67: test hook (smoke seeds an overdue series)
     renderCoach: renderCoach, // v73.18: the coach card render (smoke reads the pay-plan chip in the HTML)
     renderCcCards: renderCcCards, // v73.79: no-op kept for export call-compat (the CC card was removed)
-    reconData: reconData, // v73.73: the Reconcile card data (smoke drives the live values + hierarchy)
+    reconData: reconData, lnUtil: lnUtil, reconCardHTML: reconCardHTML, // v73.73: the Reconcile card data (smoke drives the live values + hierarchy)
     reconSetInput: reconSetInput, // v73.73: the row edit (smoke drives the absorption rule)
     reconParseInput: reconParseInput, // v73.77: the quick-sum parser (evalExpr + fallback)
     reconChanged: reconChanged, // v73.73: which single row files (the mock's no-double-count rule)

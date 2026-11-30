@@ -1,3 +1,8 @@
+## 2026-12-01 - "mockup in live numbers showing util percent of the cc" -> "Build B"
+Status: **done** - v75.73 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Mockup with 3 options (sub-line %, bar + target tick, pill); the boss picked B.
+- [x] Live numbers, each card with a limit: a thin bar (balance / limit, capped at 100%) with a tick at the card's own use target (cardUtilOf), then "X% of LIMIT · target T% · due D". Green at / under the target, amber over it. A prepaid card (negative balance) reads 0%; a card with no limit keeps the old "limit · due" line.
+- [x] The Cards label reads "Cards · X% used of TOTAL" (all cards with a limit). Smoke PART 109; check_site v75.73. Checked headless on the boss's data, dark + light.
 ## 2026-12-01 - "remove the statement "... moved from ... unchanged." also, the "live numbers" view arent updateing with move"
 Status: **done** - v75.72 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] The move row drops the details line (only "recorded only" stays, when it applies).

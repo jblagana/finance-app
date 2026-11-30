@@ -1766,7 +1766,7 @@ def main():
           and "function reconStartEdit(id) {" in js
           and "reconStartEdit: reconStartEdit" in js
           and "Live numbers" in js
-          and "class=\"lngrp\">Cards</div>" in js
+          and "class=\"lngrp\">Cards' + (lSum > 0" in js
           and "class=\"lngrp\">Cash &amp; Debit</div>" in js
           and "livchip" not in js
           and "Reconcile rows are audit-only" not in js
@@ -2744,6 +2744,9 @@ def main():
     check("v75.72 (boss: 'remove the statement \"... moved from ... unchanged.\"' + 'the live numbers view arent updateing with move'): the move row has no moved-from line; Live numbers counts cashBy even when every overlay total nets to 0 (a move right after a reconcile)",
           "your liquid total is unchanged</span>" not in js and "function cashByAny()" in js and "(adjActive() || cashByAny())" in js
           and "for (var k2 in cb) if (cb[k2]) return false;" in js and "'75.72': [" in js and "PART 108: v75.72" in smoke)
+    check("v75.73 (boss: 'mockup in live numbers showing util percent of the cc' -> 'Build B'): each Live numbers card row has a used-% bar with its target tick (amber over the target) and the Cards label carries the all-cards %",
+          "function lnUtil(c)" in js and "(a.bar || '')" in js and "' used of ' + lnMoney0(lSum)" in js
+          and ".lnubar{" in html and ".lnutick{" in html and "'75.73': [" in js and "PART 109: v75.73" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)

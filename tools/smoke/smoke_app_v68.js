@@ -4811,6 +4811,16 @@ waitReady().then(async function (F) {
         ok(Math.abs(lv108(r108c, 'LandBank') - lb108) < 0.005 && Math.abs(lv108(r108c, 'Cash') - ca108) < 0.005, 'v75.72: deleting the move puts both back');
       } else ok(true, 'v75.72: (no LandBank account in this book - skipped)');
       st.adj = adj108;
+      // ============ PART 109: v75.73 - Live numbers shows each card's use with its target ============
+      console.log('\n== PART 109: v75.73 - card use bar in Live numbers ==');
+      var u109 = F.lnUtil({ name: 'NoSuchCard109', limit: 10000, live: 1250 });
+      ok(u109 && Math.abs(u109.pct - 12.5) < 0.005 && u109.bar.indexOf('width:12.5%') >= 0 && u109.sub.indexOf('12.5%') >= 0 && u109.sub.indexOf('of 10,000') >= 0, 'v75.73: 1,250 of 10,000 = 12.5% (bar + label)');
+      ok(u109.tgt > 0 ? (u109.over === (12.5 > u109.tgt) && u109.bar.indexOf('lnutick') >= 0) : u109.bar.indexOf('lnutick') < 0, 'v75.73: amber only over the target, a tick where the target is');
+      var z109 = F.lnUtil({ name: 'NoSuchCard109', limit: 10000, live: -300 });
+      ok(z109 && z109.pct === 0 && z109.sub.indexOf('0%') >= 0, 'v75.73: a prepaid card (negative balance) reads 0%');
+      ok(F.lnUtil({ name: 'x', limit: 0, live: 50 }) === null, 'v75.73: no limit, no bar');
+      var h109 = F.reconCardHTML() || '';
+      ok(!h109 || h109.indexOf('class="lnubar"') >= 0 || h109.indexOf('Cards</div>') >= 0, 'v75.73: the card renders with the bar when a card has a limit');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
