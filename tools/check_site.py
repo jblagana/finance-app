@@ -475,7 +475,7 @@ def main():
           and "'73.14': [" in js)
     check("v73.15 (user: 'the ui for coming up and the entries is so cluttered' — the mockup he approved): the Coming-up list renders SERIES, not projections — a recurring plan is ONE tappable row (name · 'Every <cadence> · next <date>' · count badge · amount 'each') that expands into occurrence sub-rows capped at 5 with '+N more…'; one-offs are plain rows with their own ✕; the 'recurring' pill is gone (the row IS the series), 'edited' survives on the head (any fork) and on the specific sub-row; the ✕ foot-gun left the list for series (delete-whole-plan lives in the edit sheet); the add form collapsed to the one-line '＋ Add a plan' trigger and now lives in #planSheet (bottom-sheet family); the v73.14 rows' unstyled .txn classes are replaced by the .plrow/.occ styles (the v18 ledger rework had deleted the old .txn CSS); the form's Amount label drops the '— number or quick sum' tail",
           'id="planSheet"' in html and 'id="planAddBtn"' in html and 'id="planAddClose"' in html
-          and '＋ New plan' in html and '<h2>Bills &amp; plans</h2>' in html  # v75.43 retarget  # v74.66 retarget: the button reads New plan  # v73.96: the tab heading is "Committed" (was "Coming up")
+          and 'Add plan</button>' in html and '<h2>Bills &amp; plans</h2>' in html  # v75.75 retarget: + Add plan  # v75.43 retarget  # v74.66 retarget: the button reads New plan  # v73.96: the tab heading is "Committed" (was "Coming up")
           and 'id="planForm"' in html and 'id="p_amount"' in html
           and "number or quick sum" not in html
           and ".plrow{" in html and ".occwrap{" in html and ".chev{" in html
@@ -1782,7 +1782,7 @@ def main():
     check("v73.76 (boss-approved mockup edit): the compact Live-numbers card FOLDS BY DEFAULT — collapsed state is just the header bar with a chevron; tapping the header toggles it, tapping an amount auto-expands (reconStartEdit sets reconOpen), and save/cancel fold it back. reconToggle exported for the smoke",
           "var reconOpen = false;" in js
           and "function reconToggle() { reconOpen = !reconOpen; reconRender(); }" in js
-          and "var open = reconOpen || !!(reconState && reconState.touch);" in js
+          and "var open = reconOpen || !!(reconState && reconState.touch)" in js  # v75.75: + always open in the Live sheet
           and "class=\"card ln'" in js
           and "(open ? '' : ' folded')" in js
           and 'id="lnHead"' in js
@@ -2716,7 +2716,7 @@ def main():
           and ".ml-badge{position:absolute;" in html
           and "--note:#d5ddec" in html and "--note:#26313D" in html)
     check("v74.88 (boss: 'repoition the add plan button in the commited tab' -> 'All plans header'): the dashed full-width #planAddBtn under the whole list is hidden (kept as the plan sheet's opener); a '＋ New' pill (data-cmnew) sits on the right of the ALL PLANS section label beside the count and clicks it; with no plans the empty card carries a full-width '＋ New plan'",
-          "#planAddBtn{display:none}" in html
+          "order:1;width:100%" in html  # v75.75 retarget: #planAddBtn is the full-width + Add plan again
           and "class=\"cmnew wide\" data-cmnew>＋ New plan</button>" in js
           and "button.cmnew{" in html
           and "'74.88': [" in js)
@@ -2749,6 +2749,12 @@ def main():
           and ".lnubar{" in html and ".lnutick{" in html and "'75.73': [" in js and "PART 109: v75.73" in smoke)
     check("v75.74 (boss: 'remove those small phrases above owed, ledger, and plans e.g. \"splits and ious\"'): only Home keeps the header kicker; it hides when empty",
           "Splits and IOUs" not in js and "k.hidden = !kick;" in js and "'75.74': [" in js)
+    check("v75.75 (boss: 'both a' + '1, but bot first then live then settings'): the header is one .hgrp pill - Coach, Live numbers (#hdLive), Settings; Live numbers is a sheet (#liveSheet holds #reconcile, open on every tab); + Add plan is a full-width button under the Plans summary (no #hdPlan)",
+          '<div class="hgrp">' in html and 'id="hdLive"' in html and 'id="liveSheet"' in html and 'id="hdPlan"' not in html
+          and html.index('id="hdCoach"') < html.index('id="hdLive"') < html.index('id="setBtn"')
+          and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
+          and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
+          and "'75.75': [" in js and "PART 110: v75.75" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)
@@ -3053,9 +3059,7 @@ def main():
           and "PART 70: v74.90" in smoke
           and "'74.90': [" in js)
     check("v74.89 (boss: 'Build A' — the Committed layout mockup): Committed shows one view at a time — a This cycle / Saving for / All plans switch (.cmseg, data-cmv, counts) under a one-line summary card; every view is rendered and the others carry .off; the pick is remembered on this phone (fin.cmView, try/catch); All plans keeps Recurring / One-offs / Done as an underline split; the '＋ New' pill left All plans for a header '＋ Plan' (#hdPlan, Committed only, opens the plan sheet); the kicker reads days left first. Smoke PART 69",
-          'id="hdPlan"' in html and "button.hd-plan{" in html
-          and "var hp = byId('hdPlan'); if (hp) hp.hidden = tab !== 'money';" in js
-          and "if (hdPlan && pAddBtn) hdPlan.onclick = function () { pAddBtn.click(); };" in js
+          'id="hdPlan"' not in html and 'id="planAddBtn"' in html  # v75.75 retarget: the header + Plan moved under the summary
           and "function setCmView(v)" in js and "localStorage.getItem('fin.cmView')" in js
           and "q1('[data-cmv]', function () { setCmView(this.getAttribute('data-cmv')); renderPlans(); });" in js
           and ".cmview.off{display:none}" in html and ".cmseg button.on{" in html and ".cmall .pltab.on{" in html

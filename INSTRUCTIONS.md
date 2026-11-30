@@ -1,3 +1,8 @@
+## 2026-12-01 - "mockup in plans, move +plan out of header" + "mockup for live numbers to be on all headers" -> "both a" -> header "1, but bot first then live then settings"
+Status: **done** - v75.75 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Header: Coach Fin, Live numbers (new wallet button #hdLive) and Settings in one pill (.hgrp, thin dividers, no per-button boxes). #hdPlan is gone.
+- [x] Live numbers: a sheet (#liveSheet) opened by the wallet on every tab; #reconcile moved into it from the Ledger tab and is always unfolded there (tap a number to reconcile as before). No accounts set up: a one-line hint.
+- [x] Plans: #planAddBtn is back as a full-width "+ Add plan" (class act) between the summary and the list; the tour step clicks it. Headless test on the boss's data, dark + light, 375 px; smoke PART 110; check_site v75.75 (older v73.15 / v73.76 / v74.88 / v74.89 checks retargeted).
 ## 2026-12-01 - "remove those small phrases above owed, ledger, and plans e.g. "splits and ious" etc"
 Status: **done** - v75.74 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] renderHead: Plans (days left + cycle dates), Ledger (cycle dates) and Owed ("Splits and IOUs") lose the kicker; Home keeps today's date. The empty kicker is hidden so the title sits where the kicker was. check_site v75.74.

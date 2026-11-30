@@ -1388,6 +1388,16 @@
   // progress the card stays open (a keystroke re-render must not collapse
   // it mid-edit); cancel/save close the edit and the card folds back.
   var reconOpen = false;
+  // v75.75 (boss: 'live numbers to be on all headers instead of just in ledger' -> A, a header button + sheet)
+  function openLive() {
+    reconOpen = true;
+    openSheet('liveSheet');
+    reconRender();
+    var has = !!reconCardHTML();
+    var le = byId('liveEmpty'), lh = byId('liveHint');
+    if (le) le.style.display = has ? 'none' : '';
+    if (lh) lh.style.display = has ? '' : 'none';
+  }
   function reconToggle() { reconOpen = !reconOpen; reconRender(); }
   // v73.86: the card's full HTML, extracted from reconRender so the
   // per-keystroke update (reconSetInputLive) and the state-transition render
@@ -1399,7 +1409,7 @@
     if (!d || (!d.hasCards && !d.hasCash)) return null;
     var cc = ccDue();
     var dueLbl = cc ? dayMonth(cc.dueDate) : '';
-    var open = reconOpen || !!(reconState && reconState.touch);
+    var open = reconOpen || !!(reconState && reconState.touch) || !!(openSheetEl && openSheetEl.id === 'liveSheet'); // v75.75: always open in the sheet
     var h = '<section class="card ln' + (open ? '' : ' folded') + '">'
       + '<div class="lnhead" id="lnHead"><h2 style="margin-top:0">Live numbers</h2><span class="lnchev' + (open ? ' open' : '') + '">\u25b8</span></div>'
       + '<div class="lnbody">';
@@ -14900,12 +14910,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.74, live: new Date(2026, 11, 1, 0, 39) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.75, live: new Date(2026, 11, 1, 0, 52) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.75': ['Live numbers opens from the wallet button at the top of every tab (it left the Ledger). The Coach, Live numbers and Settings buttons share one tidy group.', 'Plans: + Add plan is now a full-width button under the summary instead of in the header.'],
     '75.74': ['The small line above the Plans, Ledger and Owed titles is gone. Home still shows the date.'],
     '75.73': ['Live numbers: each credit card shows how much of its limit you are using, with a bar and a mark at your target (amber once it goes over). The Cards heading shows all cards together.'],
     '75.72': ['Live numbers: a move between your accounts right after you reconcile now shows in each account (it stayed on the old numbers).', 'Ledger: the move row drops the "moved from … unchanged" line.'],
@@ -16024,7 +16035,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     }
     k.textContent = kick; t.textContent = title;
     k.hidden = !kick; // v75.74: no empty line above the title
-    var hp = byId('hdPlan'); if (hp) hp.hidden = tab !== 'money'; // v74.89: + Plan on Committed only
   }
   // v74.24 look upgrade: Dark / Light (Settings → Appearance; fin.theme). The
   // inline <head> script paints the saved theme before the first frame.
@@ -16512,7 +16522,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       acc: { el: numsAt, t: 'Add your accounts and cash', c: 'Your numbers holds your bank accounts, cash and cards. Add what you have today.', act: openNums },
       sal: { el: numsAt, t: 'Set your salary day', c: 'In Your numbers, fill in your salary and the day it lands. The Home card then follows your pay cycle.', act: openNums },
       exp: { el: byId('addBtn'), t: 'Log your first expense', c: 'Tap +, type the amount and pick how you paid.', act: function () { byId('addBtn').click(); } },
-      plan: { el: tabBtn('money'), t: 'Add a bill or plan', c: 'In Plans, tap + Plan for a bill, a debt or something you are saving for.', act: function () { setTab('money'); var hp = byId('hdPlan'); if (hp) hp.click(); } },
+      plan: { el: tabBtn('money'), t: 'Add a bill or plan', c: 'In Plans, tap + Add plan for a bill, a debt or something you are saving for.', act: function () { setTab('money'); var pb = byId('planAddBtn'); if (pb) pb.click(); } },
       peek: arrowsOn
         ? { el: arrows.querySelector('[data-step="1"]') || arrows, t: 'Peek at next cycle', c: 'Tap › to see the next cycle: what carries over, your salary, and what is free at the end.', act: function () { peekGo(1); } }
         : { el: numsAt, t: 'Peek at next cycle', c: 'The arrows show up on the Home card once your salary is set.', act: openNums, doLabel: 'Set salary' }
@@ -16812,7 +16822,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     setPlans: function (ps) { state.plans = ps; }, // v73.67: test hook (smoke seeds an overdue series)
     renderCoach: renderCoach, // v73.18: the coach card render (smoke reads the pay-plan chip in the HTML)
     renderCcCards: renderCcCards, // v73.79: no-op kept for export call-compat (the CC card was removed)
-    reconData: reconData, lnUtil: lnUtil, reconCardHTML: reconCardHTML, // v73.73: the Reconcile card data (smoke drives the live values + hierarchy)
+    reconData: reconData, openLive: openLive, lnUtil: lnUtil, reconCardHTML: reconCardHTML, // v73.73: the Reconcile card data (smoke drives the live values + hierarchy)
     reconSetInput: reconSetInput, // v73.73: the row edit (smoke drives the absorption rule)
     reconParseInput: reconParseInput, // v73.77: the quick-sum parser (evalExpr + fallback)
     reconChanged: reconChanged, // v73.73: which single row files (the mock's no-double-count rule)
@@ -17293,8 +17303,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // sheet. The Money tab is just heading + trigger + list now.
     var pAddBtn = byId('planAddBtn');
     if (pAddBtn) pAddBtn.onclick = function () { openSheet('planSheet'); fillPlanCats('p_cat', ''); }; // v74.47: the category list is fresh
-    var hdPlan = byId('hdPlan'); // v74.89: the header's + Plan (Committed) opens the same sheet
-    if (hdPlan && pAddBtn) hdPlan.onclick = function () { pAddBtn.click(); };
+    var hdLive = byId('hdLive'); // v75.75: Live numbers opens as a sheet from every tab
+    if (hdLive) hdLive.onclick = openLive;
+    var lvc = byId('liveClose');
+    if (lvc) lvc.onclick = closeSheets;
     var pdClose = byId('pdClose'); // v74.66: the plan's sheet
     if (pdClose) pdClose.onclick = function () { closeSheets(); planDetId = null; };
     var pAddClose = byId('planAddClose');

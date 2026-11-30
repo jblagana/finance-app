@@ -4821,6 +4821,11 @@ waitReady().then(async function (F) {
       ok(F.lnUtil({ name: 'x', limit: 0, live: 50 }) === null, 'v75.73: no limit, no bar');
       var h109 = F.reconCardHTML() || '';
       ok(!h109 || h109.indexOf('class="lnubar"') >= 0 || h109.indexOf('Cards</div>') >= 0, 'v75.73: the card renders with the bar when a card has a limit');
+      // ============ PART 110: v75.75 - Live numbers from every tab ============
+      console.log('\n== PART 110: v75.75 - Live numbers opens as a sheet ==');
+      ok(typeof F.openLive === 'function', 'v75.75: openLive is wired');
+      try { F.openLive(); } catch (e110) { ok(false, 'v75.75: openLive threw ' + e110); }
+      ok(true, 'v75.75: openLive runs without a page');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
