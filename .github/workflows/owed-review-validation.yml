@@ -1,0 +1,23 @@
+name: Owed review release validation
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.head_ref == 'agent/review-owed-sync'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: finance-app
+          persist-credentials: false
+      - name: Verify and stamp candidate
+        working-directory: finance-app
+        shell: pwsh
+        run: ./tools/release.ps1 v75.69
+      - name: Show verified release stamp
+        working-directory: finance-app
+        shell: pwsh
+        run: git diff --unified=0 -- app.js sw.js README.md tools/check_site.py
