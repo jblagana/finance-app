@@ -1850,7 +1850,7 @@ waitReady().then(async function (F) {
         };
         var mSel = byIdStub('mlFilterM');
         var rowsOf = function (mv) { // exact method match in the rendered body (the ' · ' meta delimiter)
-          return (String(byIdStub('mlBody').innerHTML).match(new RegExp('· ' + mv.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g')) || []).length;
+          return (String(byIdStub('mlBody').innerHTML).match(new RegExp('class="ml-meta">[^<]*?· ' + mv.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'g')) || []).length;
         };
         F.renderMoneyLog(); // renderMlFilter runs inside
         var mOpts = String(mSel.innerHTML);
@@ -3983,8 +3983,8 @@ waitReady().then(async function (F) {
       tx66(e66b.txnId).note = 'Coffee · Owed · Note Pal'; row66(e66b.txnId).nt = tx66(e66b.txnId).note;
       F.renderMoneyLog();
       var h67 = String(elMap['mlBody'].innerHTML || '');
-      ok(h67.indexOf('<span class="ml-sub ml-note">Samgyup dinner</span>') >= 0, 'v74.85: the mine row shows its note alone, bright (the Owed tag is gone from the line)');
-      ok(h67.indexOf('<span class="ml-sub ml-note">Coffee</span>') >= 0, 'v74.85: an edited entry’s note shows the same way');
+      ok(h67.indexOf('<span class="ml-cat">Samgyup dinner<') >= 0, 'v74.85/v75.78: the mine row shows its note (now as the title; the Owed tag is gone from it)');
+      ok(h67.indexOf('<span class="ml-cat">Coffee<') >= 0, 'v74.85/v75.78: an edited entry’s note shows the same way');
       ok((h67.match(/class="ml-badge"[^>]*>N<\/span>/g) || []).length >= 2, 'v74.85: Note Pal’s rows carry the N badge on the tile');
       ok(h67.indexOf(' · Owed · Note Pal</div>') >= 0, 'v74.85: the open-row meta line names the friend');
       var r67a = F.mlOwedRow('Owed · Ana', null), r67b = F.mlOwedRow('Owed · Ana · theirs', null), r67c = F.mlOwedRow('Lunch at Owed place', null);
@@ -4836,6 +4836,14 @@ waitReady().then(async function (F) {
       console.log('\n== PART 112: v75.77 - Wallet ==');
       var h112 = F.reconCardHTML ? F.reconCardHTML() : '';
       ok(typeof h112 === 'string' && h112.indexOf('Live numbers') < 0, 'v75.77: the card no longer says Live numbers');
+      // ============ PART 113: v75.78 - note on top in the Ledger; boxed Wallet amounts ============
+      console.log('\n== PART 113: v75.78 - Ledger title = note; Wallet boxes ==');
+      F.renderMoneyLog();
+      var h113 = String(elMap['mlBody'].innerHTML || '');
+      ok(/<span class="ml-sub">[^<]+ · [^<]+<\/span>/.test(h113) || h113.indexOf('class="ml-row') < 0, 'v75.78: a sub line reads Category · method');
+      ok(h113.indexOf('ml-sub ml-note') < 0, 'v75.78: the note no longer rides the sub line');
+      var w113 = F.reconCardHTML ? F.reconCardHTML() : '';
+      ok(w113.indexOf('class="lnrow') < 0 || w113.indexOf('class="lnbox"') >= 0, 'v75.78: Wallet amounts render as boxes');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

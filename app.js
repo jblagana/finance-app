@@ -1565,7 +1565,8 @@
       // full keyboard (no inputmode), autocomplete off, and the quick-sum
       // placeholder, so the Reconcile field behaves exactly like Amount.
       ? '<input type="text" autocomplete="off" placeholder="0.00, or a quick sum like 300-125+10" value="' + esc(reconInputValue(a.id)) + '" data-recon="' + esc(a.id) + '">'
-      : '<b>' + money(cur) + '</b>';
+      // v75.78 (boss: 'keep the reconcilable fields as obvious fields so its obvious it can be edited'): a boxed amount + pencil
+      : '<b class="lnbox">' + money(cur) + '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></b>';
     return '<div class="lnrow' + (a.isChild ? ' child' : '') + (a.isTotal ? ' total' : '') + '" data-recon="' + esc(a.id) + '">'
       + '<div class="lnnm">' + esc(a.name) + (a.bar || '') + (a.sub2 ? '<div class="sub2">' + a.sub2 + '</div>' : '') + '</div>'
       + '<div class="lnr">' + amt + delta + '</div></div>';
@@ -3722,15 +3723,20 @@
         // v75.29 (boss: 'my card used is not visible to them nor is theirs'): the friend's pay method is never
         // shared (connEntryMsg carries no account); the row of a they-paid entry names no account either
         if (ow && ow.mine && owLink && owLink.dir === 'tpf') p.m = '';
-        var subTxt = noteTxt || (ow ? (ow.mine ? (owLink && owLink.dir === 'tpf' ? ow.name + ' paid for you' : 'Your share with ' + ow.name) : ow.leg === 'tmb' ? 'Paid back by ' + ow.name : ow.leg === 'tpf' ? ow.name + ' paid for you' : ow.leg === 'itb' ? 'Paid back to ' + ow.name : ow.name + '’s share')
-          : ((e.k === 'p' && e.w) ? (p.m || 'card') + ' from ' + e.w : (p.m || '')));
+        // v75.78 (boss: 'ledger with note as the main label, and category · payment method as the sublabels' -> 'Build both'):
+        // the note is the title; the line under it is Category · method. No note: the category stays the title and
+        // the line under it is the method (or the Owed wording), as before.
+        var mvT2 = (add && e.tid) ? mvTo[e.tid] : null; // v75.71: one row for the whole move
+        var methTxt = mvT2 ? (e.m || '') + ' → ' + (mvT2.account || '') : ((e.k === 'p' && e.w) ? (p.m || 'card') + ' from ' + e.w : (p.m || ''));
+        if (noteTxt && noteTxt === p.lab) noteTxt = '';
+        var titleTxt = noteTxt || p.lab;
+        var subTxt = noteTxt ? p.lab + (methTxt ? ' · ' + methTxt : '') : (ow ? (ow.mine ? (owLink && owLink.dir === 'tpf' ? ow.name + ' paid for you' : 'Your share with ' + ow.name) : ow.leg === 'tmb' ? 'Paid back by ' + ow.name : ow.leg === 'tpf' ? ow.name + ' paid for you' : ow.leg === 'itb' ? 'Paid back to ' + ow.name : ow.name + '’s share')
+          : methTxt);
         if (!add) subTxt = 'Deleted' + (subTxt ? ' · ' + subTxt : ''); // v75.07
         else if (goneLater) subTxt = (subTxt ? subTxt + ' · ' : '') + 'deleted later';
-        var mvT2 = (add && e.tid) ? mvTo[e.tid] : null; // v75.71: one row for the whole move
         if (mvT2) {
           amtTxt = money(e.n);
           wTxt = ' · ' + esc(e.m || '') + ' → ' + esc(mvT2.account || '');
-          subTxt = noteTxt || ((e.m || '') + ' → ' + (mvT2.account || ''));
           extra = e.ro ? '<span class="ml-f">recorded only — that balance already included it</span>'
             : ''; // v75.72 (boss: 'remove the statement "... moved from ... unchanged."')
         }
@@ -3742,8 +3748,8 @@
         return '<div class="ml-row' + (add ? '' : ' del') + (isOpen ? ' open' : '') + (cycChip ? ' has-cyc' : '') + '">' +
           '<button type="button" class="ml-main" data-ml-tog="' + mk + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
           '<span class="ml-tile' + (badge ? ' has-badge' : '') + '" aria-hidden="true" style="background:' + tile.bg + ';color:' + tile.fg + '">' + esc(tile.ch) + badge + '</span>' +
-          '<span class="ml-l"><span class="ml-cat">' + esc(p.lab) + (ow ? '<span class="vh"> · owed, ' + esc(ow.name) + '</span>' : '') + '</span>' +
-          (subTxt ? '<span class="ml-sub' + (noteTxt ? ' ml-note' : '') + '">' + esc(subTxt) + '</span>' : '') + '</span>' +
+          '<span class="ml-l"><span class="ml-cat">' + esc(titleTxt) + (ow ? '<span class="vh"> · owed, ' + esc(ow.name) + '</span>' : '') + '</span>' +
+          (subTxt ? '<span class="ml-sub">' + esc(subTxt) + '</span>' : '') + '</span>' +
           '<b class="' + (mvT2 ? 'ml-mv' : down ? 'ml-down' : 'ml-up') + (ow && !ow.mine ? ' ml-notmine' : '') + '"' + (ow && !ow.mine ? ' title="Not your spend - a friend\u2019s share or a payback; it does not count in Spent today"' : '') + '>' + amtTxt + '</b></button>' + cycChip +
           '<div class="ml-more">' +
           '<div class="ml-meta">' + mlDate(e.at) + (wTxt ? wTxt : (p.m ? ' · ' + esc(p.m) : '')) +
@@ -14949,12 +14955,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.77, live: new Date(2026, 11, 1, 2, 33) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.78, live: new Date(2026, 11, 1, 2, 40) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.78': ['Ledger: each entry shows its note as the main label, with the category and how you paid under it (no note: the category stays on top).', 'Wallet: each balance sits in a box with a pencil, so you can see it can be changed.'],
     '75.77': ['Live numbers is now called Wallet (the wallet button at the top).', 'The Coach Fin button at the top is a little smaller, to match the buttons beside it.'],
     '75.76': ['Owed: after you type a Total, a "Split it? … each" line fills Mine and Theirs 50:50 with one tap (it shows while both are empty).'],
     '75.75': ['Live numbers opens from the wallet button at the top of every tab (it left the Ledger). The Coach, Live numbers and Settings buttons share one tidy group.', 'Plans: + Add plan is now a full-width button under the summary instead of in the header.'],

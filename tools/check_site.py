@@ -2709,7 +2709,7 @@ def main():
           and "function mlOwedRow(note, link)" in js
           and "var owIdx = mlOwedIndex();" in js
           and "'Your share with ' + ow.name" in js
-          and "(noteTxt ? ' ml-note' : '')" in js
+          and "var subTxt = noteTxt ? p.lab + (methTxt ? ' · ' + methTxt : '')" in js  # v75.78: the note moved up to the title
           and "' · Owed · ' + esc(ow.name)" in js
           and "function mlSubHTML" not in js
           and ".ml-sub.ml-note{color:var(--note);font-size:13px}" in html
@@ -2755,6 +2755,10 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.78 (boss: 'mockup of ledger with note as the main label, and category · payment method as the sublabels' + 'reconcilable fields as obvious fields' -> 'Build both'): a Ledger row's title is its note (else the category) with Category · method under it; each Wallet amount is a boxed field with a pencil",
+          "var titleTxt = noteTxt || p.lab;" in js and "'<span class=\"ml-l\"><span class=\"ml-cat\">' + esc(titleTxt)" in js
+          and "'<b class=\"lnbox\">' + money(cur)" in js and ".lnrow .lnr .lnbox{" in html
+          and "'75.78': [" in js and "PART 113: v75.78" in smoke)
     check("v75.77 (boss: 'shrink the bot size on the topbar a little to match the size of the icons beside it. rename live numbers to wallet'): the header bot svg is 27px (was 34); Live numbers is Wallet (sheet title, button label, card heading)",
           'viewBox="0 0 64 64" width="27" height="27"' in html and 'aria-label="Wallet"' in html and 'id="liveTitle">Wallet<' in html
           and 'Live numbers' not in re.sub(r'<!--.*?-->', '', html, flags=re.S)

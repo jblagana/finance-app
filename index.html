@@ -545,6 +545,9 @@ padding:7px 14px;font-size:12.5px}
 .lnrow .lnr{min-width:150px}
 .lnrow .lnr input{width:150px;text-align:right;font-variant-numeric:tabular-nums}
 .lnrow .lnr input:focus{outline:none;border-color:var(--acc)}
+.lnrow .lnr .lnbox{display:inline-flex;align-items:center;justify-content:flex-end;gap:7px;min-width:150px;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card2);font-weight:inherit} /* v75.78: reads as a field */
+.lnrow .lnr .lnbox svg{flex:0 0 auto;color:var(--mut)}
+.lnrow:active .lnbox{border-color:var(--acc)}
 /* v73.85: the in-card action row (Cancel / Reconcile) — replaces the
    floating bottom band; visible only while an edit is in progress. */
 .lnacts{display:flex;gap:8px;margin-top:12px}
