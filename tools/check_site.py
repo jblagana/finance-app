@@ -1727,7 +1727,7 @@ def main():
           and 'id="mlFilterM"' in html
           and '__m:' in js
           and "var mv = (e.k === 'p' && !e.m) ? 'CC Payment' : (e.m || '');" in js
-          and "if (mv !== mlFilterM.slice(4)) return false;" in js
+          and "if (mv !== mlFilterM.slice(4) && !(mvT && mvT.account === mlFilterM.slice(4))) return false;" in js
           and "mlfM.onchange = function () { mlFilterM = mlfM.value; mlShownCount = ML_PAGE; renderMoneyLog(); };" in js  # v73.91: the page reset uses ML_PAGE
           and ".ml-fbar select+select" in html)
     check("v73.71 (the CC-card ≠ hero diagnosis — the boss's cards-owed 12,295.52 vs the CC card's 9,620.75): prepayBy is an INCREMENTAL accumulator (addAdj only writes it when the txn carries the `account` field), so card charges logged before the per-card field existed bumped the TOTAL adj.card but never the per-card split — the CC card rows (and chat) went stale under the authoritative hero total. Fix: migratePrepayBy rebuilds the split from the txns (the same txnAdj deltas) and reconciles it to adj.card (scaling the missing share in proportionally); it runs on boot (after migratePayoffModel) and on import (after the payoff migration), is idempotent (no write when the split already matches), and sanitizeAdj now keeps the per-card split through exports",
@@ -2738,6 +2738,9 @@ def main():
           "function owedBusyCards(" in js and "function owedCardBusy(" in js and "f.setAttribute('data-ow-done', '1');" in js
           and "function connOwnOf(" in js and "var own = details.dir === 'tpf' ? connOwnOf(details) : 0;" in js and "item.own = r2(m.own)" in js
           and "data.mine = r2(it.own); data.theirs = it.amt;" in js and "'75.70': [" in js and "PART 106: v75.70" in smoke)
+    check("v75.71 (boss: 'for move transactions, keep it as one entry in the ledger instead of 2 entries'): mlMovePairs folds a move's two legs into one Ledger row (From -> To, no sign); delete names the move",
+          "function mlMovePairs(log)" in js and "mvHide[e.tid]) return false; // v75.71" in js
+          and "Delete the move <b>" in js and ".ml-mv{" in html and "'75.71': [" in js and "PART 107: v75.71" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)

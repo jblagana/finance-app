@@ -4782,6 +4782,18 @@ waitReady().then(async function (F) {
       var o106 = p106.entries.filter(function (x) { return x.cid === 'y106'; })[0];
       ok(o106 && o106.amt === 90 && !o106.txnId && !o106.mine, 'v75.70: a message from an older app (no share) files as before');
       ok(typeof F.getTxns === 'function' && tx106 >= 0, 'v75.70: ledger probe ran');
+      // ============ PART 107: v75.71 - a move is ONE Ledger row ============
+      console.log('\n== PART 107: v75.71 - a move shows as one Ledger row ==');
+      var ids107 = await F.addMove('LandBank', 'Cash', 1107, F.todayISO(), '');
+      await sleep(60);
+      var pr107 = F.mlMovePairs(st.moneyLog);
+      ok(pr107[ids107[0]] && pr107[ids107[0]].id === ids107[1] && !pr107[ids107[1]], 'v75.71: the From leg stands for the pair');
+      F.renderMoneyLog();
+      var h107 = String(byIdStub('mlBody').innerHTML || '');
+      ok(h107.indexOf('data-ml-del="' + ids107[0] + '"') >= 0 && h107.indexOf('data-ml-del="' + ids107[1] + '"') < 0, 'v75.71: one row (the To leg is not listed)');
+      ok(h107.indexOf('class="ml-mv"') >= 0 && h107.indexOf('moved from LandBank to Cash') >= 0, 'v75.71: the row reads From -> To with no sign');
+      F.deleteTxnFromLog(ids107[0]); await sleep(80);
+      ok(!st.txns.some(function (t) { return ids107.indexOf(t.id) >= 0; }), 'v75.71: deleting the one row removes both legs');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

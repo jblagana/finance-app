@@ -1,3 +1,8 @@
+## 2026-12-01 - "for move transactions, keep it as one entry in the ledger instead of 2 entries"
+Status: **done** - v75.71 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Ledger: a move (two linked legs, t.xfer) lists as ONE row - the From leg's row, titled Move, sub "From -> To", amount with no sign (.ml-mv), details "X moved from A to B - your liquid total is unchanged". The To leg's row is hidden while the From row is listed (mlMovePairs); a lone leg still shows on its own.
+- [x] The account filter finds a move under either account. Delete on the row names the move and removes both legs (deleteTxnFromLog already paired them); Edit already edits both.
+- Data unchanged: both legs and both money-log rows stay (balances, sync, export as before). Headless test + smoke PART 107; check_site v75.71.
 ## 2026-11-30 - "Owed tab, when adding entry, it sometimes disappear while im still typing and all info im still typing are gone. Also, when my friend logs that i pay for them with theirs and mine, mine isnt logged to my ledger"
 Status: **done** - v75.70 pushed to https://github.com/jblagana/finance-app.git (main).
 - Cause 1: renderOwed rebuilt #owedBody on every 'owed' / 'ui' emit (sync checks, the mailbox every 20-45 s, cloud pulls), taking an open + Entry / Edit form and the typed values with it.

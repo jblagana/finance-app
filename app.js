@@ -2823,6 +2823,13 @@
     var t = null;
     for (var i = 0; i < state.txns.length; i++) if (state.txns[i].id === tid) t = state.txns[i];
     var what = t ? money(t.amount) + ' · ' + esc(t.category || t.account || 'entry') : 'this entry';
+    var mate = t ? moveMateOf(t) : null; // v75.71: the one Ledger row of a move deletes both sides
+    if (mate) {
+      var fromA = t.kind === 'cash_out' ? t.account : mate.account, toA = t.kind === 'cash_out' ? mate.account : t.account;
+      confirmAsk('Delete the move <b>' + money(t.amount) + ' · ' + esc(fromA) + ' → ' + esc(toA) + '</b>? Both sides go, so ' + esc(fromA) + ' and ' + esc(toA) + ' go back to what they were. You can undo right after.',
+        'Delete', function () { deleteTxnFromLog(tid); });
+      return;
+    }
     confirmAsk('Delete <b>' + what + '</b> from the ledger? Free cash goes back up. You can undo right after, or restore it later from Settings \u2192 History.',
       'Delete', function () { deleteTxnFromLog(tid); });  // v74.74: History keeps it (Settings -> History)
   }
@@ -3462,6 +3469,21 @@
     if (cur !== null) out += '</section>';
     return out;
   }
+  // v75.71: a move's two legs (cash_out on From, cash_in on To, one t.xfer) -> { fromTxnId: toTxn }, only when
+  // both legs are live and the From leg has its ledger row (else each leg keeps its own row)
+  function mlMovePairs(log) {
+    var byX = {}, out = {}, hasRow = {};
+    (log || []).forEach(function (r) { if (r && r.a === 'add' && r.tid) hasRow[r.tid] = 1; });
+    (state.txns || []).forEach(function (t) { if (t && t.xfer) (byX[t.xfer] = byX[t.xfer] || []).push(t); });
+    Object.keys(byX).forEach(function (g) {
+      var a = byX[g];
+      if (a.length !== 2) return;
+      var o = a[0].kind === 'cash_out' ? a[0] : a[1], i = o === a[0] ? a[1] : a[0];
+      if (o.kind !== 'cash_out' || i.kind !== 'cash_in' || !hasRow[o.id]) return;
+      out[o.id] = i;
+    });
+    return out;
+  }
   function renderMoneyLog() {
     var el = byId('moneyLog');
     if (!el) return;
@@ -3480,8 +3502,14 @@
     var liveT = {}, delT = {}; // v75.36: an add + 'del' pair whose entry is gone (an Owed undo) is not listed
     state.txns.forEach(function (t) { if (t && t.id) liveT[t.id] = true; });
     log.forEach(function (r) { if (r && r.a === 'del' && r.tid) delT[r.tid] = true; });
+    // v75.71 (boss: 'for move transactions, keep it as one entry in the ledger instead of 2 entries'): a move's
+    // From row stands for both legs (From -> To, no sign); the To row is not listed while the From row is
+    var mvTo = mlMovePairs(log);
+    var mvHide = {};
+    Object.keys(mvTo).forEach(function (k) { mvHide[mvTo[k].id] = 1; });
     var shown = log.slice().reverse().filter(function (e) {
       if (e && e.tid && delT[e.tid] && !liveT[e.tid]) return false;
+      if (e && e.tid && e.a === 'add' && mvHide[e.tid]) return false; // v75.71
       if (mlFilterCat) {
         if (mlFilterCat === '__ccpay__') return e.k === 'p'; // v72.47: the CC Payment filter
         if (mlFilterCat === '__unsorted__') return e.k !== 'p' && (!e.c || e.c === 'Unsorted'); // v75.07
@@ -3494,7 +3522,8 @@
       if (mlIsTpfLeg(e, owIdx)) return false;
       if (mlFilterM) { // v73.70: the payment-method filter (ANDs with the category)
         var mv = (e.k === 'p' && !e.m) ? 'CC Payment' : (e.m || '');
-        if (mv !== mlFilterM.slice(4)) return false;
+        var mvT = e.tid && e.a === 'add' ? mvTo[e.tid] : null; // v75.71: a move matches its To account too
+        if (mv !== mlFilterM.slice(4) && !(mvT && mvT.account === mlFilterM.slice(4))) return false;
       }
       return true;
     });
@@ -3661,6 +3690,14 @@
           : ((e.k === 'p' && e.w) ? (p.m || 'card') + ' from ' + e.w : (p.m || '')));
         if (!add) subTxt = 'Deleted' + (subTxt ? ' · ' + subTxt : ''); // v75.07
         else if (goneLater) subTxt = (subTxt ? subTxt + ' · ' : '') + 'deleted later';
+        var mvT2 = (add && e.tid) ? mvTo[e.tid] : null; // v75.71: one row for the whole move
+        if (mvT2) {
+          amtTxt = money(e.n);
+          wTxt = ' · ' + esc(e.m || '') + ' → ' + esc(mvT2.account || '');
+          subTxt = noteTxt || ((e.m || '') + ' → ' + (mvT2.account || ''));
+          extra = e.ro ? '<span class="ml-f">recorded only — that balance already included it</span>'
+            : '<span class="ml-f">' + money(e.n) + ' moved from ' + esc(e.m || '') + ' to ' + esc(mvT2.account || '') + ' — your liquid total is unchanged</span>';
+        }
         var badge = ow ? '<span class="ml-badge" style="--bb:' + ow.av.bg + ';--bf:' + ow.av.fg + '">' + esc(ow.av.ch) + '</span>' : '';
         // v74.83 (boss: 'make the chip visible from the main entry view so its easy to see which ones have
         // toggles'): the bill chip sits on the ROW itself (under the amount), not inside the details — a sibling
@@ -3671,7 +3708,7 @@
           '<span class="ml-tile' + (badge ? ' has-badge' : '') + '" aria-hidden="true" style="background:' + tile.bg + ';color:' + tile.fg + '">' + esc(tile.ch) + badge + '</span>' +
           '<span class="ml-l"><span class="ml-cat">' + esc(p.lab) + (ow ? '<span class="vh"> · owed, ' + esc(ow.name) + '</span>' : '') + '</span>' +
           (subTxt ? '<span class="ml-sub' + (noteTxt ? ' ml-note' : '') + '">' + esc(subTxt) + '</span>' : '') + '</span>' +
-          '<b class="' + (down ? 'ml-down' : 'ml-up') + (ow && !ow.mine ? ' ml-notmine' : '') + '"' + (ow && !ow.mine ? ' title="Not your spend - a friend\u2019s share or a payback; it does not count in Spent today"' : '') + '>' + amtTxt + '</b></button>' + cycChip +
+          '<b class="' + (mvT2 ? 'ml-mv' : down ? 'ml-down' : 'ml-up') + (ow && !ow.mine ? ' ml-notmine' : '') + '"' + (ow && !ow.mine ? ' title="Not your spend - a friend\u2019s share or a payback; it does not count in Spent today"' : '') + '>' + amtTxt + '</b></button>' + cycChip +
           '<div class="ml-more">' +
           '<div class="ml-meta">' + mlDate(e.at) + (wTxt ? wTxt : (p.m ? ' · ' + esc(p.m) : '')) +
           (ow ? ' · Owed · ' + esc(ow.name) + (ow.mine ? '' : ow.leg === 'tmb' ? ' (paid back)' : ow.leg === 'tpf' ? ' (they paid for you)' : ow.leg === 'itb' ? ' (you paid back)' : ' (their share)') : '') + '</div>' + // v74.85: the open row names the friend
@@ -14837,12 +14874,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.70, live: new Date(2026, 10, 30, 22, 22) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.71, live: new Date(2026, 11, 1, 0, 12) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.71': ['Ledger: a move between your accounts now shows as one entry (From → To) instead of two. Edit or delete it there and both sides follow.'],
     '75.70': [
       'Owed: the + Entry form no longer closes and clears itself while you type - a card you are busy in waits until you save, cancel or close it.',
       'Owed: when a linked friend logs that you paid for both of you, your share now goes to your Ledger when you confirm it (pick the account and category). Both phones need this version.'
@@ -16681,7 +16719,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     addPlan: addPlan,
     deletePlan: deletePlan,
     addTxn: addTxn,
-    addMove: addMove, moveMateOf: moveMateOf, deleteTxnFromLog: deleteTxnFromLog, qsSeen: qsSeen, // v75.43 (smoke drives them)
+    addMove: addMove, moveMateOf: moveMateOf, mlMovePairs: mlMovePairs, deleteTxnFromLog: deleteTxnFromLog, qsSeen: qsSeen, // v75.43 (smoke drives them)
     deleteTxn: deleteTxn,
     saveTxnEdit: saveTxnEdit, // v71: editable ledger entries
     // v72.10: the owed flow (smoke drives the real paths) + the effective
