@@ -1,3 +1,6 @@
+## 2026-12-01 - "make it Gotcha · Vhal's share as main label"
+Status: **done** - v75.79 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] A friend's Owed leg (theirs, paid back, paid for you, you paid back) is titled "<entry note> · <wording>" with Category · method under it; mlOwedIndex carries the entry (ent). No note anywhere: Category over the wording, as before. Smoke PART 114, check_site v75.79.
 ## 2026-12-01 - "Build both" (Ledger note as the main label + Wallet fields that look editable)
 Status: **done** - v75.78 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Ledger row: title = the note (else the category); line under it = Category · method (a move: Category · From -> To; card payment: card from funder). No note: the category title and the old sub line (method, or the Owed wording).

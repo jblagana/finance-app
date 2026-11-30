@@ -2755,6 +2755,10 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.79 (boss: 'make it Gotcha · Vhal's share as main label'): a friend's Owed leg in the Ledger is titled 'note · wording' (the entry's note via mlOwedIndex's ent), with Category · method under it",
+          "ix[tid] = { p: p, mine: false, leg: e.dir, ent: e };" in js
+          and "if (shNote) { titleTxt = shNote + ' · ' + owWord; subTxt = p.lab + (methTxt ? ' · ' + methTxt : ''); }" in js
+          and "'75.79': [" in js and "PART 114: v75.79" in smoke)
     check("v75.78 (boss: 'mockup of ledger with note as the main label, and category · payment method as the sublabels' + 'reconcilable fields as obvious fields' -> 'Build both'): a Ledger row's title is its note (else the category) with Category · method under it; each Wallet amount is a boxed field with a pencil",
           "var titleTxt = noteTxt || p.lab;" in js and "'<span class=\"ml-l\"><span class=\"ml-cat\">' + esc(titleTxt)" in js
           and "'<b class=\"lnbox\">' + money(cur)" in js and ".lnrow .lnr .lnbox{" in html

@@ -3304,7 +3304,7 @@
       (p.entries || []).forEach(function (e) {
         if (!e) return;
         if (e.txnId) ix[e.txnId] = { p: p, mine: true, dir: e.dir }; // v75.28: the mine row knows its entry's dir
-        ipfTheirsTxnIds(e).forEach(function (tid) { ix[tid] = { p: p, mine: false, leg: e.dir }; }); // v74.94: leg = the entry's dir (ipf / tmb / tpf / itb)
+        ipfTheirsTxnIds(e).forEach(function (tid) { ix[tid] = { p: p, mine: false, leg: e.dir, ent: e }; }); // v75.79: + the entry (its note titles the row) // v74.94: leg = the entry's dir (ipf / tmb / tpf / itb)
       });
     });
     return ix;
@@ -3730,8 +3730,12 @@
         var methTxt = mvT2 ? (e.m || '') + ' → ' + (mvT2.account || '') : ((e.k === 'p' && e.w) ? (p.m || 'card') + ' from ' + e.w : (p.m || ''));
         if (noteTxt && noteTxt === p.lab) noteTxt = '';
         var titleTxt = noteTxt || p.lab;
-        var subTxt = noteTxt ? p.lab + (methTxt ? ' · ' + methTxt : '') : (ow ? (ow.mine ? (owLink && owLink.dir === 'tpf' ? ow.name + ' paid for you' : 'Your share with ' + ow.name) : ow.leg === 'tmb' ? 'Paid back by ' + ow.name : ow.leg === 'tpf' ? ow.name + ' paid for you' : ow.leg === 'itb' ? 'Paid back to ' + ow.name : ow.name + '’s share')
-          : methTxt);
+        var owWord = ow ? (ow.mine ? (owLink && owLink.dir === 'tpf' ? ow.name + ' paid for you' : 'Your share with ' + ow.name) : ow.leg === 'tmb' ? 'Paid back by ' + ow.name : ow.leg === 'tpf' ? ow.name + ' paid for you' : ow.leg === 'itb' ? 'Paid back to ' + ow.name : ow.name + '’s share') : '';
+        var subTxt = noteTxt ? p.lab + (methTxt ? ' · ' + methTxt : '') : (ow ? owWord : methTxt);
+        // v75.79 (boss: 'make it Gotcha · Vhal's share as main label'): a friend's leg (their share, a payback)
+        // takes the entry's note: title = note · wording, the line under it = Category · method
+        var shNote = (ow && !ow.mine) ? (noteTxt || (owLink && owLink.ent && String(owLink.ent.note || '').trim()) || '') : '';
+        if (shNote) { titleTxt = shNote + ' · ' + owWord; subTxt = p.lab + (methTxt ? ' · ' + methTxt : ''); }
         if (!add) subTxt = 'Deleted' + (subTxt ? ' · ' + subTxt : ''); // v75.07
         else if (goneLater) subTxt = (subTxt ? subTxt + ' · ' : '') + 'deleted later';
         if (mvT2) {
@@ -14955,12 +14959,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.78, live: new Date(2026, 11, 1, 2, 40) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.79, live: new Date(2026, 11, 1, 2, 53) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.79': ['Ledger: a friend\u2019s share (or a payback) from Owed is titled with the entry\u2019s note, like "Gocha \u00b7 Vhal\u2019s share", with the category and how it was paid under it.'],
     '75.78': ['Ledger: each entry shows its note as the main label, with the category and how you paid under it (no note: the category stays on top).', 'Wallet: each balance sits in a box with a pencil, so you can see it can be changed.'],
     '75.77': ['Live numbers is now called Wallet (the wallet button at the top).', 'The Coach Fin button at the top is a little smaller, to match the buttons beside it.'],
     '75.76': ['Owed: after you type a Total, a "Split it? … each" line fills Mine and Theirs 50:50 with one tap (it shows while both are empty).'],

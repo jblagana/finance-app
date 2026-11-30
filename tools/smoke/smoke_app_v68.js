@@ -4844,6 +4844,16 @@ waitReady().then(async function (F) {
       ok(h113.indexOf('ml-sub ml-note') < 0, 'v75.78: the note no longer rides the sub line');
       var w113 = F.reconCardHTML ? F.reconCardHTML() : '';
       ok(w113.indexOf('class="lnrow') < 0 || w113.indexOf('class="lnbox"') >= 0, 'v75.78: Wallet amounts render as boxes');
+      // ============ PART 114: v75.79 - a friend's share row carries the entry note ============
+      console.log('\n== PART 114: v75.79 - note · share title ==');
+      await F.addOwedPerson('Pal114');
+      var p114 = F.getOwed().people[F.getOwed().people.length - 1];
+      await F.addOwedEntry(p114.id, { dir: 'ipf', amt: 50, total: 100, mine: 50, theirs: 50, cat: 'Food', note: 'Gocha114', acc: 'CASH::Cash', d: F.todayISO() });
+      await sleep(30);
+      F.setMlFilters('', ''); F.renderMoneyLog();
+      var h114 = String(elMap['mlBody'].innerHTML || '');
+      ok(h114.indexOf('<span class="ml-cat">Gocha114 · Pal114’s share<') >= 0, 'v75.79: the theirs row is titled note · Pal114’s share');
+      ok(h114.indexOf('<span class="ml-cat">Gocha114<') >= 0, 'v75.79: the mine row keeps the note alone');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
