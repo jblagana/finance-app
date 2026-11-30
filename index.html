@@ -1851,6 +1851,11 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
 #qrReview canvas{display:block;max-width:100%;max-height:38vh;width:auto;height:auto;margin:14px auto;touch-action:none}
 .qrModes{display:flex;gap:6px}.qrModes button{flex:1;padding:10px;color:var(--ink);background:var(--card2);border-radius:8px}.qrModes button[aria-pressed=true]{background:var(--acc);color:var(--accInk)}
 #qrReview label[hidden]{display:none}
+.owed-sync-review{box-sizing:border-box;max-width:min(440px,94vw);max-height:85vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px}
+.owed-sync-review::backdrop{background:#0009}
+.owed-sync-review fieldset{min-width:0;margin:10px 0;border:1px solid var(--line);border-radius:8px}
+.owed-sync-review label{display:block;padding:6px 0}.owed-sync-review input[type=radio]{width:auto;margin-right:7px}
+.owed-sync-review button{margin-top:6px}
 </style>
 <style>
 #userTour{color:var(--ink);background:transparent;border:0;padding:0;margin:0;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden}
@@ -2625,6 +2630,7 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
           <div><button class="act ghost" id="cloudSavePass" type="button">Save passphrase</button></div>
           <div><button class="act" id="cloudNow" type="button">Sync now</button></div>
         </div>
+        <details><summary>Owed review backups</summary><button type="button" id="owedBackup-device">Download previous device copy</button> <button type="button" id="owedBackup-cloud">Download previous cloud copy</button></details>
         <div style="margin-top:12px"><button class="act ghost" id="cloudOutBtn" type="button">Sign out</button></div>
       </div>
       <p id="cloudNote" class="note" style="margin:10px 4px 0" aria-live="polite"></p>
