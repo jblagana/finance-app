@@ -1132,7 +1132,7 @@ def main():
           and 'class="sink-ring"' not in js
           and "function syncEncrypt(obj, passphrase) {" in js
           and "function syncDecrypt(env, passphrase) {" in js
-          and "function syncMerge(local, remote) {" in js
+          and "function syncMerge(local, remote, base3) {" in js  # v75.85: + the agreed copy for plans
           and "function syncPush() {" in js and "function syncPull() {" in js
           and "iterations: 150000, hash: 'SHA-256'" in js
           and "goalPace: goalPace" in js and "syncMerge: syncMerge" in js
@@ -2754,6 +2754,13 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.85 (sync review #4 + #7, boss: 'yes'): plans merge field by field (potAdds / overrides key by key) against the copy both devices last agreed on (syncBase3Save per cloud account); every stamp comes from syncNow, a clock that never goes backwards or behind a stamp already seen (7-day cap)",
+          "function merge3(l, r, b, rNewer)" in js and "var MERGE3_MAPS = { potAdds: 1, overrides: 1 };" in js
+          and "function syncMerge(local, remote, base3)" in js and "return merge3(l, r, b, rNewer);" in js
+          and "function syncBase3Save(uid)" in js and "syncBase3Save(uid); // v75.85" in js
+          and "function syncNow()" in js and "r.updated = syncNow();" in js and "syncClockSeen(seen);" in js
+          and "t > Date.now() + 7 * 864e5" in js
+          and "'75.85': [" in js and "PART 118: v75.85" in smoke)
     check("v75.84 (boss: 'retire the gist push and apply 1-3 first', from the sync review): the gist is pull-only; the cloud envelope is gzipped (v2) and refused with a plain message near the 900 KB cap; the Owed review asks only about entries both sides changed since the last sync (owedBaseSave) and Decide later keeps syncing the rest; a merge drops Ledger rows no Owed entry points to; a confirmed friend entry has a fixed id",
           "Gist Push is retired" in js and 'id="syncPush"' not in html
           and "function syncZip(bytes, back)" in js and "env.z = 'gzip';" in js and "encrypted.length > 880000" in js

@@ -1,3 +1,9 @@
+## 2026-12-01 - "yes" (sync review #4 plans + #7 clock)
+Status: **done** - v75.85 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] #7 syncNow(): a hybrid clock for touchRec / base.edited / saveOwed - never backwards, never behind a stamp seen from another device (applySyncBook feeds syncClockSeen), stamps over 7 days ahead ignored.
+- [x] #4 plans: merge3 against the plans both devices last agreed on (fin.sync.base3.<uid>, saved after each good cloud sync): each field merges on its own, potAdds and overrides key by key; a piece both changed goes to the newer copy. No agreed copy (gist, first sync): newest copy wins as before.
+- [ ] #4 Wallet (base accounts) per-account merge NOT done: it needs the balance overlay rebuilt per account; to be checked against a real book first.
+- Smoke PART 118; check_site v75.85.
 ## 2026-12-01 - "retire the gist push and apply 1-3 first" (from the sync review)
 Status: **done** - v75.84 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Gist Push retired (button gone, syncPush only says so); Pull stays to merge an old gist once.

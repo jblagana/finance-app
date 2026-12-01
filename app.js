@@ -1931,7 +1931,7 @@
   function restoreReconSnapshot(prev) {
     if (!prev || !prev.base) return Promise.resolve();
     state.base = prev.base;
-    state.base.edited = new Date().toISOString();
+    state.base.edited = syncNow(); // v75.85
     state.adj = prev.adj;
     state.moneyLog = prev.moneyLog;
     state.snapshot = state.base && !baseIsEmpty(state.base) ? baseToSnapshot(state.base) : null;
@@ -2524,7 +2524,7 @@
     if (prevBase && !(opts && opts.skipAdjustment)) { acctDiffs = accountRebase(prevBase, b, (opts && opts.live) || null); state.keepAdjOnce = true; } // v74.51: account by account
     else if (prevBase && structuralAdj(prevBase, b)) state.keepAdjOnce = true; // v74.48: add / remove / rename keeps the live overlay
     (b.accounts || []).forEach(function (a) { if (a) delete a.was; });
-    b.edited = new Date().toISOString();
+    b.edited = syncNow(); // v75.85
     // v74.15: a balance typed in Settings is reality as of today — stamp the
     // money accounts whose value changed (or that are new). The reconcile /
     // adjustment-undo paths pass skipAdjustment and stamp (or not) themselves.
@@ -8136,7 +8136,29 @@
   // v74.06: stamp a txn / plan as edited NOW — called at every write that
   // changes one (add, edit, link/unlink, skip, undo). The sync/import/restore
   // writes do NOT call it: they file records as they arrived.
-  function touchRec(r) { if (r && typeof r === 'object') r.updated = new Date().toISOString(); return r; }
+  // v75.85 (sync review #7): every record's age came from this device's wall clock, so a phone running slow lost
+  // every edit made at the same time on another device. syncNow() never goes backwards and never behind a stamp
+  // this device has already seen from another one (a hybrid clock); a stamp more than 7 days in the future is
+  // ignored, so one badly set phone cannot drag every device's clock along.
+  var SYNC_CLOCK_LS = 'fin.sync.clock.v1', syncClockMax = null;
+  function syncClockLoad() {
+    if (syncClockMax === null) { try { syncClockMax = String(localStorage.getItem(SYNC_CLOCK_LS) || ''); } catch (e) { syncClockMax = ''; } }
+    return syncClockMax;
+  }
+  function syncClockSeen(stamp) {
+    stamp = String(stamp || '');
+    var t = Date.parse(stamp);
+    if (!stamp || !Number.isFinite(t) || t > Date.now() + 7 * 864e5) return;
+    if (stamp > syncClockLoad()) { syncClockMax = stamp; try { localStorage.setItem(SYNC_CLOCK_LS, stamp); } catch (e) {} }
+  }
+  function syncNow() {
+    var now = new Date().toISOString(), max = syncClockLoad();
+    if (max && now <= max) now = new Date(Date.parse(max) + 1).toISOString();
+    syncClockMax = now;
+    try { localStorage.setItem(SYNC_CLOCK_LS, now); } catch (e) {}
+    return now;
+  }
+  function touchRec(r) { if (r && typeof r === 'object') r.updated = syncNow(); return r; }
   // A person's syncAt also changes for mailbox traffic. It orders card
   // metadata only. Each entry and its explicit deletion have their own clock.
   function mergeOwedCard(card, other) {
@@ -8162,7 +8184,41 @@
     if (Object.keys(deleted).length) result.entryDeletes = deleted;
     return result;
   }
-  function syncMerge(local, remote) {
+  // v75.85 (sync review #4): a plan was one record, newest copy wins - a pot top-up on the phone and a rename on the
+  // laptop lost the top-up (its potAdds rode the older copy). With the copy both devices last agreed on (base3, kept
+  // per cloud account), each field merges on its own, and potAdds / overrides key by key (a top-up, a skip, a paid
+  // link per date): a side that did not change a piece takes the other side's; only a piece BOTH changed differently
+  // goes to the newer copy. No agreed copy (the gist, the first sync): the newest copy wins, as before.
+  function syncStable(v) {
+    if (v === undefined) return 'u';
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(syncStable).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + syncStable(v[k]); }).join(',') + '}';
+  }
+  var MERGE3_MAPS = { potAdds: 1, overrides: 1 };
+  function merge3(l, r, b, rNewer) {
+    var out = {}, keys = {};
+    [l, r, b].forEach(function (o) { Object.keys(o || {}).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      if (k === 'updated') return;
+      var lv = l ? l[k] : undefined, rv = r ? r[k] : undefined, bv = b ? b[k] : undefined;
+      var ls = syncStable(lv), rs = syncStable(rv), bs = syncStable(bv), v;
+      if (ls === rs) v = lv;
+      else if (ls === bs) v = rv;
+      else if (rs === bs) v = lv;
+      else if (MERGE3_MAPS[k] && (lv == null || typeof lv === 'object') && (rv == null || typeof rv === 'object')) {
+        v = merge3(lv || {}, rv || {}, (bv && typeof bv === 'object') ? bv : {}, rNewer);
+        delete v.updated;
+        if (!Object.keys(v).length && lv == null && rv == null) v = undefined;
+      }
+      else v = rNewer ? rv : lv;
+      if (v !== undefined) out[k] = v;
+    });
+    var lu = String((l && l.updated) || ''), ru = String((r && r.updated) || '');
+    if (lu || ru) out.updated = lu > ru ? lu : ru;
+    return out;
+  }
+  function syncMerge(local, remote, base3) {
     function ts(v, f) { return (v && v[f]) ? String(v[f]) : ''; }
     function idSet(a, b) {
       var s = {};
@@ -8171,7 +8227,7 @@
       });
       return s;
     }
-    function mergeById(arrA, arrB, removed) {
+    function mergeById(arrA, arrB, removed, resolve) {
       var out = [], at = {};
       (arrA || []).forEach(function (r) {
         if (r && r.id && !removed[r.id] && !(r.id in at)) { at[r.id] = out.length; out.push(r); }
@@ -8179,6 +8235,7 @@
       (arrB || []).forEach(function (r) {
         if (!r || !r.id || removed[r.id]) return;
         if (!(r.id in at)) { at[r.id] = out.length; out.push(r); return; } // only the remote has it -> add
+        if (resolve) { out[at[r.id]] = resolve(out[at[r.id]], r); return; } // v75.85: plans merge piece by piece
         if (recStamp(r) > recStamp(out[at[r.id]])) out[at[r.id]] = r;     // remote is newer -> replace
         // tie / local newer -> keep local (the phone in your hand wins)
       });
@@ -8205,7 +8262,11 @@
     return {
       base: b,
       txns: mTxns,
-      plans: mergeById(local.plans, remote.plans, idSet(remote.removedPlan, local.removedPlan)),
+      plans: mergeById(local.plans, remote.plans, idSet(remote.removedPlan, local.removedPlan), function (l, r) {
+        var rNewer = recStamp(r) > recStamp(l), b = base3 && base3.plans && base3.plans[l.id];
+        if (!b || syncStable(l) === syncStable(r)) return rNewer ? r : l;
+        return merge3(l, r, b, rNewer);
+      }),
       owed: { people: people,
         sort: lOwed.sort || rOwed.sort || 'recent' },
       moneyLog: logDropGhosts(mergeLog(local.moneyLog, remote.moneyLog), mTxns) // v75.27: no ghost rows
@@ -10804,7 +10865,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   function saveOwed(opts) {
     var asIs = !!(opts && opts.asIs);
     if (!owedSigs) owedSeedSigs();
-    var now = new Date().toISOString(), next = {};
+    var now = syncNow(), next = {}; // v75.85: the never-backwards clock
     (state.owed && state.owed.people || []).forEach(function (p) {
       if (!p || !p.id) return;
       if (!asIs) {
@@ -14629,7 +14690,16 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         var local = { base: state.base, txns: state.txns, plans: state.plans,
           owed: state.owed, moneyLog: state.moneyLog,
           removedTxn: rmL.txn, removedPlan: rmL.plan, removedOwed: rmL.owed };
-        var merged = syncMerge(local, remote);
+        var merged = syncMerge(local, remote, opts && opts.base3);
+        // v75.85: this device's clock moves past every stamp it now holds
+        var seen = '';
+        [merged.txns, merged.plans].forEach(function (list) { (list || []).forEach(function (x) { var s = recStamp(x); if (s > seen) seen = s; }); });
+        ((merged.owed && merged.owed.people) || []).forEach(function (p) {
+          if (p && p.syncAt > seen) seen = String(p.syncAt);
+          (p && p.entries || []).forEach(function (e) { var s = recStamp(e); if (s > seen) seen = s; });
+        });
+        if (merged.base && merged.base.edited > seen) seen = String(merged.base.edited);
+        syncClockSeen(seen);
         if (selectedOwed) merged.owed = selectedOwed;
         // v75.84 (sync review #1 + #3): a ledger row filed for an Owed entry that the merged book no longer points to
         // goes too - an entry dropped in the review left its money in the Ledger, and one friend entry confirmed on
@@ -14877,6 +14947,14 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     owedReviewRows(book).forEach(function (row, key) { m[key] = owedReviewValue(row); });
     try { localStorage.setItem(owedBaseKey(uid), JSON.stringify(m)); } catch (e) {}
   }
+  // v75.85: the plans both devices last agreed on (per cloud account) - the starting point of merge3
+  function syncBase3Key(uid) { return 'fin.sync.base3.' + uid; }
+  function syncBase3Read(uid) { try { return JSON.parse(localStorage.getItem(syncBase3Key(uid)) || 'null'); } catch (e) { return null; } }
+  function syncBase3Save(uid) {
+    var plans = {};
+    (state.plans || []).forEach(function (p) { if (p && p.id) plans[p.id] = p; });
+    try { localStorage.setItem(syncBase3Key(uid), JSON.stringify({ plans: plans })); } catch (e) {}
+  }
   function owedDifferences(device, cloud, base) {
     var a = owedReviewRows(device), b = owedReviewRows(cloud);
     return Array.from(new Set(Array.from(a.keys()).concat(Array.from(b.keys())))).sort().map(function (key) {
@@ -14996,13 +15074,14 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       pulled = remote;
       if (!remote) return;
       var before = JSON.stringify(state.owed), diffs = owedDifferences(state.owed, remote.owed, owedBaseRead(uid));
-      if (!diffs.length) { localStorage.removeItem(pauseKey); return syncApplyRemote(remote); }
+      var base3 = syncBase3Read(uid); // v75.85
+      if (!diffs.length) { localStorage.removeItem(pauseKey); return applySyncBook(remote, null, { base3: base3 }); }
       // v75.84: everything else still syncs; the entries under review wait (this device's here, the cloud's there)
       function hold() {
         localStorage.setItem(pauseKey, '1');
         var auto = syncMerge(syncBuildObj(), remote).owed;
         held = owedWithSide(auto, diffs, 'cloud'); heldN = diffs.length;
-        return applySyncBook(remote, owedWithSide(auto, diffs, 'device'), { keepOrphans: true });
+        return applySyncBook(remote, owedWithSide(auto, diffs, 'device'), { keepOrphans: true, base3: base3 });
       }
       if (autoHold) return hold();
       // Leave both books untouched until the decision and both snapshots are still current.
@@ -15019,7 +15098,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           }
           resolved = resolvedOwedBook(syncBuildObj(), remote, diffs, answer);
           localStorage.removeItem(pauseKey);
-          return applySyncBook(remote, resolved);
+          return applySyncBook(remote, resolved, { base3: base3 });
         });
       });
     }).then(function () {
@@ -15051,6 +15130,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (!sameAccount() || sentSig === null) return;
       cloudSig = sentSig; cloudWrite({ last: Date.now() }); cloudPaint();
       if (!held) owedBaseSave(uid, state.owed); // v75.84: the shared starting point for the next review
+      syncBase3Save(uid); // v75.85: and for the plans' piece-by-piece merge
       if (cloudSigNow() !== sentSig || cloudPullPending) {
         cloudNote('Syncing newer changes…');
       } else if (held) {
@@ -15237,12 +15317,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.84, live: new Date(2026, 11, 1, 15, 30) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.85, live: new Date(2026, 11, 1, 15, 46) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.85': ['Cloud sync: a pot top-up, a skipped date or a plan edit made on two devices now merge piece by piece instead of the newer copy replacing the whole plan.', 'Cloud sync: edit times no longer depend on each device\u2019s clock being right.'],
     '75.84': ['Cloud sync: the Owed review only asks about an entry changed on BOTH devices; anything changed on one device merges by itself, and \u201cDecide later\u201d keeps the rest of your book syncing.', 'Cloud sync: the copy in your account is compressed, so it stays well under the size limit. Update the app on every device.', 'A friend\u2019s entry confirmed on two of your devices is one entry (and one Ledger row) after they sync.', 'GitHub gist: Push is retired; Pull can still merge an old gist in once.'],
     '75.83': ['Owed: "Pay from a savings pot?" (under Account) lets I paid for them take the whole bill or only your share from a pot; when they pay you back, it goes back into that pot (you can change it). The pot\u2019s history shows both, and who still owes it.'],
     '75.82': ['Wallet: the "Tap a number to match it to your bank or wallet" line at the top is gone.'],
@@ -17239,6 +17320,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     connApplyOnce: connApplyOnce, // v75.29 (smoke)
     mlIsTpfLeg: mlIsTpfLeg, mlOwedIndex: mlOwedIndex, // v75.28 (smoke)
     syncMerge: syncMerge, // v73.3: the merge rule (pure — the smoke drives it)
+    syncNow: syncNow, syncClockSeen: syncClockSeen, // v75.85: the never-backwards clock
     migrateCardFundedPayoffs: migrateCardFundedPayoffs, cardEffectOf: cardEffectOf, ADJ_MODEL_V: ADJ_MODEL_V, // v74.18 (smoke)
     budgetCredit: budgetCredit, // v74.16: the budget-already-spent credit (smoke)
     countTxnAnyway: countTxnAnyway, absorbedDateOf: absorbedDateOf, txnAlreadyAbsorbed: txnAlreadyAbsorbed, // v74.15: record-only entries (smoke)
