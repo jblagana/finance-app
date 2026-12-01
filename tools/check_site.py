@@ -1138,7 +1138,7 @@ def main():
           and "goalPace: goalPace" in js and "syncMerge: syncMerge" in js
           and "syncEncrypt: syncEncrypt" in js and "syncDecrypt: syncDecrypt" in js
           and 'id="syncUrl"' in html and 'id="syncToken"' in html and 'id="syncPass"' in html
-          and 'id="syncPush"' in html and 'id="syncPull"' in html
+          and 'id="syncPush"' not in html and 'id="syncPull"' in html  # v75.84: the gist Push is retired (Pull stays)
           and "syncTombAdd('t', id)" in js and "syncTombAdd('p', id)" in js
           and "SYNC_FILE" in js
           and "'73.3': [" in js)
@@ -1942,7 +1942,7 @@ def main():
           and 'For full free-cash math, add your numbers in' in html
           and 'only your question leaves this phone' in html
           and 'stored only on this device' in html
-          and 'encrypted on this phone' in html
+          and 'Gist sync is retired' in html  # v75.84: the Sync page note now says the gist is pull-only
           and "'73.97': [" in js)
     check("v74.20 (boss: 'the sort row makes it look awfull'): the Owed sort row (label + full-width select) is GONE — the sort is a compact pill (select.ow-sort, auto width) on the People section header (#owedHead: 'People · N' via #owedCount), which renderOwed hides while the book is empty; the options read Recent / A–Z / Custom; the sort behavior is unchanged (the v72.7 pin still holds)",
           'id="owedHead" class="ow-head"' in html
@@ -2276,7 +2276,7 @@ def main():
           '<div class="sp-main">' in html
           and all(('<div class="sp-page" data-sp="' + p + '">') in html for p in ["worker", "bk", "sync", "news"])
           and all(('data-spgo="' + p + '"') in html for p in ["worker", "bk", "sync", "news"])
-          and all(('id="' + i + '"') in html for i in ["aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "aiByoBase", "aiByoModel", "aiRemoteNote", "themeSeg", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "bkTxns", "bkPlans", "bkOwed", "bkLog", "bkChat", "syncUrl", "syncToken", "syncPass", "syncPush", "syncPull", "syncNote", "setRestart", "setRestartNote", "wnTitle", "wnSec", "wnList", "setFoot", "setNumRows", "setNumCoach", "numSetBack"])
+          and all(('id="' + i + '"') in html for i in ["aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "aiByoBase", "aiByoModel", "aiRemoteNote", "themeSeg", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "bkTxns", "bkPlans", "bkOwed", "bkLog", "bkChat", "syncUrl", "syncToken", "syncPass", "syncPull", "syncNote", "setRestart", "setRestartNote", "wnTitle", "wnSec", "wnList", "setFoot", "setNumRows", "setNumCoach", "numSetBack"])
           and "function openNumFromSet() { openSheet('numSheet'); numFromSet = true; numBackLabel(); }" in js
           and "function numBackTap() { numGo(null); }" in js
           and "if (nsb) nsb.onclick = function () { closeSheets(); setReturning = true; openSheet('setSheet'); };" in js  # v75.22
@@ -2349,7 +2349,7 @@ def main():
           and 'id="wnTitle"' in html
           and "function renderSetNumRows() {" in js
           and "ea.onclick = openNumFromSet;" in js
-          and all(('id="' + k + '"') in html for k in ["setBaseSum", "setNumOpen", "aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "syncPush", "wnSec", "wnList", "themeSeg"])
+          and all(('id="' + k + '"') in html for k in ["setBaseSum", "setNumOpen", "aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "wnSec", "wnList", "themeSeg"])
           and "'74.37': [" in js)
     check("v74.36 (boss: 'for the your expenses card in ledger, use the layout in mockup'): the Ledger list groups rows by day (.ml-grp + .ml-day with the day's spend total), each row is a compact button (tile · title · one sub line · amount) that opens its details + Edit / Delete, and the payment-method filter is a chip row (#mlChips; #mlFilterM holds the value, hidden)",
           'id="mlChips"' in html
@@ -2557,11 +2557,10 @@ def main():
           and "function syncLocalRemoved() {" in js
           and "function syncApplyAdj(before, after) {" in js
           and "removedTxn: rmL.txn, removedPlan: rmL.plan, removedOwed: rmL.owed };" in js
-          and "method: gid ? 'PATCH' : 'POST'" in js
-          and "if (!gid) body['public'] = false;" in js
+          and "Gist Push is retired" in js  # v75.84: the PATCH / secret-gist create went with the retired Push
           and "fetching the sync file" in js
           and "'74.06': [" in js
-          and "leave empty on the first push" in html
+          and "Old GitHub gist (pull only)" in html  # v75.84
           and "PART 48: v74.06 - sync merge" in smoke)
     check("v74.05 (security review: import validation): imported txns run through sanitizeTxnRows (one of the four kinds, YYYY-MM-DD date, finite amount 0..1e9 with numeric strings coerced, string text fields, planRef/payWith/cashback/updated kept, duplicate ids keep the first) and the SAME array feeds the store and state (before: the store got a filtered list, state took data.txns raw); a malformed owed entry drops only itself (sanitizeOwedPeople) instead of the whole person; the Imported toast names the skipped count. Smoke PART 47: every real seed txn survives byte-identical, junk rows drop, the owed person survives a bad entry",
           "function sanitizeTxnRows(rows) {" in js
@@ -2755,6 +2754,14 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.84 (boss: 'retire the gist push and apply 1-3 first', from the sync review): the gist is pull-only; the cloud envelope is gzipped (v2) and refused with a plain message near the 900 KB cap; the Owed review asks only about entries both sides changed since the last sync (owedBaseSave) and Decide later keeps syncing the rest; a merge drops Ledger rows no Owed entry points to; a confirmed friend entry has a fixed id",
+          "Gist Push is retired" in js and 'id="syncPush"' not in html
+          and "function syncZip(bytes, back)" in js and "env.z = 'gzip';" in js and "encrypted.length > 880000" in js
+          and "function owedBaseSave(uid, book)" in js and "return dv !== bv && cv !== bv;" in js
+          and "if (autoHold) return hold();" in js and "if (!held) owedBaseSave(uid, state.owed);" in js
+          and "if (!(opts && opts.keepOrphans)) {" in js
+          and "id: 'oc_' + String(cid)" in js
+          and "'75.84': [" in js and "PART 117: sync review fixes" in smoke)
     check("v75.83 (boss: 'allow to take from pots money im using in owed' -> 'show it as an expandable hint' -> 'use pay' -> 'put it above note' -> 'build it'): the Owed form's folded 'Pay from a savings pot?' (above Note) stores e.pot on the entry; pot balances and history count Owed draws and paybacks",
           "function owedPotUses(pid)" in js and "owedPotUses(p.id).forEach(function (u) { uses += u.a; });" in js
           and "<span>Pay from a savings pot?</span>" in js and "pot: owedPotPick(f, dir)" in js

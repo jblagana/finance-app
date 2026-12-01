@@ -1,3 +1,11 @@
+## 2026-12-01 - "retire the gist push and apply 1-3 first" (from the sync review)
+Status: **done** - v75.84 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Gist Push retired (button gone, syncPush only says so); Pull stays to merge an old gist once.
+- [x] #1 Owed review: owedDifferences compares against the Owed book of the last good sync (fin.owed.syncBase.<uid>): one-sided adds / edits / deletes merge by themselves; only entries both sides changed differently are asked about (no starting point yet: only two versions of one entry). Ledger ids left out of the comparison. Decide later / a paused review: the rest of the book syncs, the entries under review keep this device's version here and the cloud's in the cloud (owedWithSide).
+- [x] #1/#3 applySyncBook drops (and tombstones) Ledger rows an Owed entry pointed to that no entry in the merged book points to.
+- [x] #2 the cloud envelope is gzipped before it is encrypted (v2, z: gzip; v1 still read); over 880 KB the upload stops with a plain message.
+- [x] #3 connConfirm files the entry with id oc_<cid>, so two devices confirming the same friend entry merge into one.
+- Smoke PART 117; check_site v75.84 (v73.3 / v73.97 / v74.37 / v74.44 / v74.06 retargeted).
 ## 2026-12-01 - "build it" (Owed: pay from a savings pot - folded hint above Note)
 Status: **done** - v75.83 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Owed form: a folded "Pay from a savings pot?" line under Account / above Note (ipf; tmb only when this person owes a pot back, shown as "Goes back to <pot> pot · change"). Open = None + pot chips with balances, All / Mine on a split, "<pot> before -> after". Hidden when there are no pots.

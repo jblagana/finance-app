@@ -8050,17 +8050,32 @@
           km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
       });
   }
+  // v75.84 (sync review #2): the whole book is ONE cloud document (Firestore caps it at 1 MiB; the rules at 900 KB of
+  // envelope) and it grew 55 -> 153 -> 331 KB in three weeks. The JSON is gzipped before it is encrypted (v: 2,
+  // z: 'gzip'), about 5-10x smaller. No CompressionStream (an old browser): plain v1, as before.
+  function syncZip(bytes, back) {
+    var S = back ? window.DecompressionStream : window.CompressionStream;
+    if (!S || typeof Response === 'undefined' || typeof Blob === 'undefined') return Promise.reject(new Error('no compression'));
+    try {
+      return new Response(new Blob([bytes]).stream().pipeThrough(new S('gzip'))).arrayBuffer();
+    } catch (e) { return Promise.reject(e); }
+  }
   function syncEncrypt(obj, passphrase) {
     // Capture the payload before deriving the key; live records can change in place.
     var payload = new TextEncoder().encode(JSON.stringify(obj));
     var salt = window.crypto.getRandomValues(new Uint8Array(16));
     var iv = window.crypto.getRandomValues(new Uint8Array(12));
-    return syncDeriveKey(passphrase, salt.buffer)
-      .then(function (key) {
-        return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, payload);
+    var zipped = false;
+    return syncZip(payload).then(function (z) { zipped = true; return new Uint8Array(z); }, function () { return payload; })
+      .then(function (body) {
+        return syncDeriveKey(passphrase, salt.buffer).then(function (key) {
+          return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, body);
+        });
       })
       .then(function (ct) {
-        return { v: 1, salt: b64(salt), iv: b64(iv), data: b64(ct) };
+        var env = { v: zipped ? 2 : 1, salt: b64(salt), iv: b64(iv), data: b64(ct) };
+        if (zipped) env.z = 'gzip';
+        return env;
       });
   }
   function syncDecrypt(env, passphrase) {
@@ -8069,6 +8084,9 @@
     return syncDeriveKey(passphrase, salt.buffer)
       .then(function (key) {
         return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, unb64(env.data));
+      })
+      .then(function (pt) {
+        return env.z === 'gzip' ? syncZip(pt, true) : pt; // v75.84
       })
       .then(function (pt) {
         return JSON.parse(new TextDecoder().decode(pt));
@@ -11943,7 +11961,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (!p.entries) p.entries = [];
     var dir = OWED_DIRS[data.dir] ? data.dir : 'ipf';
     var e = {
-      id: owedUid('oe'), d: data.d || todayISO(),
+      id: (opts && opts.id) || owedUid('oe'), d: data.d || todayISO(), // v75.84: a confirmed friend entry has a fixed id
       dir: dir,
       note: String(data.note || '').trim(), created: new Date().toISOString(),
       m2: 1 // v74.93: the account rule (fileOwedLeg)
@@ -12754,7 +12772,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var conn = { cid: cid, cv: it.cv, cr: it.cr };
     return saveOwed().then(function () {
       if (have) return updateOwedEntry(pid, have.id, data, { conn: conn });
-      return addOwedEntry(pid, data, { conn: conn });
+      // v75.84 (sync review #3): the id comes from the friend's entry, so confirming it on two of your devices files ONE
+      // entry (the sync merges them by id; applySyncBook drops the second Ledger row)
+      return addOwedEntry(pid, data, { conn: conn, id: 'oc_' + String(cid).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) });
     }).then(function () {
       connReply(p, 'ok', it);
       return saveOwed().then(emitOwed);
@@ -14599,7 +14619,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       adj: state.adj, adjSig: state.adjSig || '' };
   }
   function syncApplyRemote(remote) { return applySyncBook(remote, null); }
-  function applySyncBook(remote, selectedOwed) {
+  function applySyncBook(remote, selectedOwed, opts) {
         // v73.3: the merge — per record, newest wins; a tie keeps LOCAL.
         // (The design wall the plan warned about: the rule is timestamp
         //  comparison per record, and it is what the smoke pins below.)
@@ -14611,6 +14631,31 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           removedTxn: rmL.txn, removedPlan: rmL.plan, removedOwed: rmL.owed };
         var merged = syncMerge(local, remote);
         if (selectedOwed) merged.owed = selectedOwed;
+        // v75.84 (sync review #1 + #3): a ledger row filed for an Owed entry that the merged book no longer points to
+        // goes too - an entry dropped in the review left its money in the Ledger, and one friend entry confirmed on
+        // two of your devices filed two rows for one entry (the merge keeps one entry, so one row)
+        if (!(opts && opts.keepOrphans)) {
+          var owedRefs = function (book) {
+            var s = Object.create(null);
+            ((book && book.people) || []).forEach(function (p) {
+              (p && p.entries || []).forEach(function (e) {
+                if (!e) return;
+                if (e.txnId) s[e.txnId] = 1;
+                ipfTheirsTxnIds(e).forEach(function (id) { s[id] = 1; });
+              });
+            });
+            return s;
+          };
+          var refNow = owedRefs(merged.owed), orphan = Object.create(null), nOrphan = 0;
+          [owedRefs(state.owed), owedRefs(remote && remote.owed)].forEach(function (s) {
+            Object.keys(s).forEach(function (id) { if (!refNow[id] && !orphan[id]) { orphan[id] = 1; nOrphan++; } });
+          });
+          if (nOrphan) {
+            merged.txns = (merged.txns || []).filter(function (t) { return !orphan[t.id]; });
+            Object.keys(orphan).forEach(function (id) { syncTombAdd('t', id); });
+            merged.moneyLog = logDropGhosts(merged.moneyLog, merged.txns);
+          }
+        }
         var incoming = remote && remote.paymentQRs;
         var mine = paymentQRProfile();
         if (incoming && Number.isSafeInteger(incoming.revision) && incoming.revision > 0 &&
@@ -14673,44 +14718,11 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           if (combined && combined.revision !== mine.revision) connSyncAll(true);
         });
   }
+  // v75.84 (boss: 'retire the gist push'): a push overwrote the whole gist with no merge, so a stale device wiped the
+  // other's new entries and deletions from it. Cloud sync (read, merge, then a checked write) replaces it; Pull stays
+  // so an old gist can be merged in once.
   function syncPush() {
-    var url = (byId('syncUrl').value || '').trim();
-    var token = (byId('syncToken').value || '').trim();
-    var pass = byId('syncPass').value || '';
-    // v74.06: the gist URL is optional on a PUSH — empty = create a new secret
-    // gist (the old code required a URL and then returned on a null id, so its
-    // own "create" branch could never run). A URL that isn't a gist is still refused.
-    if (!token || !pass) { syncNote('Fill the token and passphrase first (leave the gist URL empty to create a new one).', true); return; }
-    if (!window.crypto || !crypto.subtle) { syncNote('Encryption needs a secure context (https or localhost).', true); return; }
-    var gid = url ? syncGistId(url) : null;
-    if (url && !gid) { syncNote('That does not look like a gist URL (gist.github.com/…).', true); return; }
-    syncNote('Encrypting…');
-    // v73.3: deletions sync as tombstones — the ids deleted on THIS phone
-    // (and no longer present) ride the push, so a pull on the other side
-    // drops them too. A record restored by Undo is back in state, so it is
-    // excluded here (and its tombstone was removed). v74.06: owed people too.
-    var obj = syncBuildObj();
-    syncEncrypt(obj, pass).then(function (env) {
-      var body = { description: 'Fin.AI encrypted sync (v1)', files: {} };
-      body.files[SYNC_FILE] = { content: JSON.stringify(env) };
-      if (!gid) body['public'] = false; // a new gist is SECRET (ciphertext either way)
-      // v74.06: an update is PATCH /gists/:id (the documented method); create is POST /gists
-      var req = { method: gid ? 'PATCH' : 'POST', headers: {
-        'Authorization': 'token ' + token, 'Accept': 'application/vnd.github+json'
-      }, body: JSON.stringify(body) };
-      return fetch(gid ? 'https://api.github.com/gists/' + gid : 'https://api.github.com/gists', req)
-        .then(function (r) {
-          if (!r.ok) return r.text().then(function (t) { throw new Error('GitHub ' + r.status + ': ' + t.slice(0, 140)); });
-          return r.json();
-        });
-    }).then(function (g) {
-      syncSetCreds(url, token);
-      var newUrl = (g && g.html_url) ? g.html_url : url;
-      if (byId('syncUrl')) byId('syncUrl').value = newUrl;
-      syncNote('Pushed — ' + state.txns.length + ' entries, ' + state.plans.length + ' plans. Ciphertext only; the passphrase never left this phone.');
-    })['catch'](function (e) {
-      syncNote('Push failed: ' + (e && e.message ? e.message : e), true);
-    });
+    syncNote('Gist Push is retired - your book syncs through Cloud sync now. Pull still merges an old gist in.', true);
   }
   function syncPull() {
     var url = (byId('syncUrl').value || '').trim();
@@ -14846,18 +14858,48 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     });
     return rows;
   }
+  // v75.84 (sync review #1): the ledger links (txnId / theirsTxnId) are left out - two devices filing the same entry
+  // hold different row ids for the same money; the merge keeps one and drops the other's rows (applySyncBook)
   function owedReviewValue(row) {
     var e = row.entry;
     return JSON.stringify([e.d, e.dir, e.amt, e.note || '', e.mine || 0,
-      e.total || 0, e.cat || '', e.acc || '', e.txnId || '', e.theirsTxnId || '']);
+      e.total || 0, e.cat || '', e.acc || '']);
   }
-  function owedDifferences(device, cloud) {
+  // v75.84 (sync review #1, boss: 'apply 1-3'): the review asked about EVERY entry only one side had - an entry you had
+  // just added popped it up ~8 s later, and its Keep buttons deleted entries everywhere. The Owed book as it stood after
+  // the last good sync (per account) is now the shared starting point: an add, edit or delete made on ONE side merges by
+  // itself (per-entry stamps + entryDeletes, as before PR #12); only an entry BOTH sides changed differently is asked
+  // about. No starting point yet (the first sync after this update): only two different versions of one entry.
+  function owedBaseKey(uid) { return 'fin.owed.syncBase.' + uid; }
+  function owedBaseRead(uid) { try { return JSON.parse(localStorage.getItem(owedBaseKey(uid)) || 'null'); } catch (e) { return null; } }
+  function owedBaseSave(uid, book) {
+    var m = {};
+    owedReviewRows(book).forEach(function (row, key) { m[key] = owedReviewValue(row); });
+    try { localStorage.setItem(owedBaseKey(uid), JSON.stringify(m)); } catch (e) {}
+  }
+  function owedDifferences(device, cloud, base) {
     var a = owedReviewRows(device), b = owedReviewRows(cloud);
     return Array.from(new Set(Array.from(a.keys()).concat(Array.from(b.keys())))).sort().map(function (key) {
       return {key:key, device:a.get(key), cloud:b.get(key)};
     }).filter(function (d) {
-      return !d.device || !d.cloud || owedReviewValue(d.device) !== owedReviewValue(d.cloud);
+      var dv = d.device ? owedReviewValue(d.device) : null, cv = d.cloud ? owedReviewValue(d.cloud) : null;
+      if (dv === cv) return false;
+      if (!base) return !!(d.device && d.cloud);
+      var bv = Object.prototype.hasOwnProperty.call(base, d.key) ? base[d.key] : null;
+      return dv !== bv && cv !== bv;
     });
+  }
+  // v75.84: "Decide later" no longer stops the whole sync. The book merges as usual; each entry under review keeps
+  // this device's version here and the cloud's version in the cloud until you choose (side = 'device' / 'cloud').
+  function owedWithSide(book, diffs, side) {
+    var people = new Map((book.people || []).map(function (p) { return [p.id, Object.assign({}, p, { entries: (p.entries || []).slice() })]; }));
+    diffs.forEach(function (d) {
+      var row = d[side], orig = (d.device || d.cloud), p = people.get(orig.person.id), id = orig.entry.id;
+      if (!p) { if (!row) return; p = Object.assign({}, orig.person, { entries: [] }); people.set(p.id, p); }
+      p.entries = p.entries.filter(function (e) { return e.id !== id; });
+      if (row) p.entries.push(row.entry);
+    });
+    return Object.assign({}, book, { people: Array.from(people.values()) });
   }
   function reviewOwedSync(diffs) {
     var dialog = document.createElement('dialog');
@@ -14933,7 +14975,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   function cloudSync() { return cloudSyncReviewed(false); }
   function cloudSyncReviewed(manual) {
     var pauseKey = cloudUser && 'fin.owed.syncPaused.' + cloudUser.uid;
-    if (pauseKey && localStorage.getItem(pauseKey) && manual !== true) { cloudNote('Owed review paused. Tap Sync now to resume.'); return Promise.resolve(); }
+    // v75.84: a paused review no longer stops the sync - it only keeps the review from opening by itself
+    var autoHold = !!(pauseKey && localStorage.getItem(pauseKey) && manual !== true);
     if (cloudBusy) { cloudPullPending = true; return Promise.resolve(); }
     var pass = cloudRead().pass || '';
     if (!cloudUser) return Promise.resolve();
@@ -14942,7 +14985,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     cloudBusy = true; cloudPullPending = false; cloudNote('Syncing…');
     var uid = cloudUser.uid, pulled = null, sentSig = null, readEnvelope = null;
     var ref = cloudFb.db.collection('finai').doc(uid);
-    var paused = false, resolved = null;
+    var paused = false, resolved = null, held = null, heldN = 0;
     function sameAccount() { return cloudUser && cloudUser.uid === uid && cloudRead().pass === pass; }
     return ref.get().then(function (snap) {
       if (!snap.exists || !snap.data().env) return null;
@@ -14952,12 +14995,21 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (!sameAccount()) return;
       pulled = remote;
       if (!remote) return;
-      var before = JSON.stringify(state.owed), diffs = owedDifferences(state.owed, remote.owed);
+      var before = JSON.stringify(state.owed), diffs = owedDifferences(state.owed, remote.owed, owedBaseRead(uid));
       if (!diffs.length) { localStorage.removeItem(pauseKey); return syncApplyRemote(remote); }
+      // v75.84: everything else still syncs; the entries under review wait (this device's here, the cloud's there)
+      function hold() {
+        localStorage.setItem(pauseKey, '1');
+        var auto = syncMerge(syncBuildObj(), remote).owed;
+        held = owedWithSide(auto, diffs, 'cloud'); heldN = diffs.length;
+        return applySyncBook(remote, owedWithSide(auto, diffs, 'device'), { keepOrphans: true });
+      }
+      if (autoHold) return hold();
       // Leave both books untouched until the decision and both snapshots are still current.
       localStorage.setItem(pauseKey, '1');
       return reviewOwedSync(diffs).then(function (answer) {
-        if (!sameAccount() || !answer) { paused = true; cloudNote('Owed review paused. Tap Sync now to resume.'); return; }
+        if (!sameAccount()) { paused = true; return; }
+        if (!answer) return hold();
         return ref.get({source:'server'}).then(function (latest) {
           if (!sameAccount() || !latest.exists || latest.data().env !== readEnvelope || JSON.stringify(state.owed) !== before) {
             paused = true; cloudNote('An Owed copy changed. Tap Sync now to review again.'); return;
@@ -14973,12 +15025,16 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     }).then(function () {
       if (paused || !sameAccount()) return;
       var obj = syncBuildObj();
+      if (held) obj.owed = held; // v75.84: the cloud keeps its own version of the entries under review
       sentSig = cloudSigNow();
-      var same = pulled && JSON.stringify([pulled.base, pulled.txns, pulled.plans, pulled.owed, pulled.moneyLog, pulled.paymentQRs || { revision: 0, codes: [] }]) === sentSig;
+      var objSig = JSON.stringify([obj.base, obj.txns, obj.plans, obj.owed, obj.moneyLog, obj.paymentQRs]);
+      var same = pulled && JSON.stringify([pulled.base, pulled.txns, pulled.plans, pulled.owed, pulled.moneyLog, pulled.paymentQRs || { revision: 0, codes: [] }]) === objSig;
       if (same) return;
       return syncEncrypt(obj, pass).then(function (env) {
         if (!sameAccount()) return;
         var encrypted = JSON.stringify(env);
+        // v75.84: say it plainly before the rules refuse it with a permissions error
+        if (encrypted.length > 880000) throw new Error('your book is too big for the cloud copy (' + Math.round(encrypted.length / 1000) + ' KB of 900 KB) - nothing was uploaded; export a backup');
         return cloudFb.db.runTransaction(function (tx) {
           return tx.get(ref).then(function (current) {
             if (!sameAccount()) return;
@@ -14994,8 +15050,11 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     }).then(function () {
       if (!sameAccount() || sentSig === null) return;
       cloudSig = sentSig; cloudWrite({ last: Date.now() }); cloudPaint();
+      if (!held) owedBaseSave(uid, state.owed); // v75.84: the shared starting point for the next review
       if (cloudSigNow() !== sentSig || cloudPullPending) {
         cloudNote('Syncing newer changes…');
+      } else if (held) {
+        cloudNote('Synced, except ' + heldN + ' Owed ' + (heldN === 1 ? 'entry' : 'entries') + ' changed on both devices - tap Sync now to choose.');
       } else {
         cloudNote('Synced — ' + state.txns.length + ' entries, ' + state.plans.length + ' plans. Only scrambled data is stored online.');
       }
@@ -15178,12 +15237,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.83, live: new Date(2026, 11, 1, 15, 23) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.84, live: new Date(2026, 11, 1, 15, 30) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.84': ['Cloud sync: the Owed review only asks about an entry changed on BOTH devices; anything changed on one device merges by itself, and \u201cDecide later\u201d keeps the rest of your book syncing.', 'Cloud sync: the copy in your account is compressed, so it stays well under the size limit. Update the app on every device.', 'A friend\u2019s entry confirmed on two of your devices is one entry (and one Ledger row) after they sync.', 'GitHub gist: Push is retired; Pull can still merge an old gist in once.'],
     '75.83': ['Owed: "Pay from a savings pot?" (under Account) lets I paid for them take the whole bill or only your share from a pot; when they pay you back, it goes back into that pot (you can change it). The pot\u2019s history shows both, and who still owes it.'],
     '75.82': ['Wallet: the "Tap a number to match it to your bank or wallet" line at the top is gone.'],
     '75.81': ['The keyboard no longer covers what you are typing in: Paste an invite (the link button in Owed), the Add sheet\u2019s note, plans, Settings, Your numbers, the Coach chat and the other pop-ups now ride up above the keyboard, like the Wallet.'],

@@ -395,7 +395,7 @@ global.indexedDB = {
 
 var src = fs.readFileSync(APP, 'utf8');
 eval(src.replace('  function cloudSync() {', [
-  '  window.testSync = { applyRemote: syncApplyRemote, sync: cloudSync,',
+  '  window.testSync = { applyRemote: syncApplyRemote, sync: cloudSync, diffs: owedDifferences, withSide: owedWithSide,',
   '    connect: function (db) { cloudFb = { db: db }; cloudUser = { uid: "test" }; } };',
   '  function cloudSync() {'
 ].join('\n')));
@@ -3060,7 +3060,7 @@ waitReady().then(async function (F) {
       // the notes that answer real questions are untouched
       ok(html40.indexOf('only your question leaves this phone') >= 0, 'v73.97: the remote-coach privacy note is untouched');
       ok(html40.indexOf('stored only on this device') >= 0, 'v73.97: the BYO-key privacy note is untouched');
-      ok(html40.indexOf('encrypted on this phone') >= 0, 'v73.97: the Sync mechanics note is untouched');
+      ok(html40.indexOf('Gist sync is retired') >= 0, 'v73.97/v75.84: the Sync page note (now: the gist is pull-only) is there');
 
       // ============ PART 41: v73.98 - the salary-early headroom window ============
       // (boss: 'whenever a salary is logged ahead of the next cycle, the
@@ -4870,6 +4870,55 @@ waitReady().then(async function (F) {
       await sleep(30);
       ok(sum116() === 40, 'v75.83: the payback went back in (only my 40 is spent)');
       ok(F.owedPotLeft(p116.id, 'pot116') === 0, 'v75.83: nothing left to pay back to the pot');
+      // ============ PART 117: sync review fixes (gist push retired; Owed review; gzip; one entry per confirm) ============
+      console.log('\n== PART 117: sync review fixes ==');
+      var pass117 = 'pw-117-test';
+      var env117 = await F.syncEncrypt({ app: 'x', rows: new Array(400).fill('same text again and again') }, pass117);
+      ok(env117.v === 2 && env117.z === 'gzip', 'v75.84: the envelope is gzipped before it is encrypted (v2)');
+      var back117 = await F.syncDecrypt(env117, pass117);
+      ok(back117 && back117.rows && back117.rows.length === 400, 'v75.84: a gzipped envelope decrypts to the same book');
+      var CS117 = window.CompressionStream; window.CompressionStream = undefined;
+      var env117b = await F.syncEncrypt({ app: 'y', n: 117 }, pass117);
+      window.CompressionStream = CS117;
+      ok(env117b.v === 1 && !env117b.z, 'v75.84: no CompressionStream = the old v1 envelope');
+      var back117b = await F.syncDecrypt(env117b, pass117);
+      ok(back117b && back117b.n === 117, 'v75.84: a v1 envelope still decrypts');
+      // the review: only entries both sides changed since the last sync
+      var bookA = { people: [{ id: 'p117', name: 'Pal117', entries: [{ id: 'e1', d: '2026-12-01', dir: 'ipf', amt: 100 }] }] };
+      var bookB = JSON.parse(JSON.stringify(bookA));
+      bookA.people[0].entries.push({ id: 'e2', d: '2026-12-01', dir: 'ipf', amt: 50 }); // an add on this device
+      var noBase = window.testSync.diffs(bookA, bookB, null);
+      ok(noBase.length === 0, 'v75.84: an entry only this device has is not asked about (no starting point yet)');
+      var base117 = {}; base117[JSON.stringify(['p117', 'e1'])] = JSON.stringify(['2026-12-01', 'ipf', 100, '', 0, 0, '', '']);
+      ok(window.testSync.diffs(bookA, bookB, base117).length === 0, 'v75.84: an add on one side merges by itself');
+      bookB.people[0].entries[0].amt = 120; // edited in the cloud only
+      ok(window.testSync.diffs(bookA, bookB, base117).length === 0, 'v75.84: an edit on one side merges by itself');
+      bookA.people[0].entries[0].amt = 130; // and edited here too, differently
+      var both117 = window.testSync.diffs(bookA, bookB, base117);
+      ok(both117.length === 1 && both117[0].device && both117[0].cloud, 'v75.84: an entry both sides changed differently is asked about');
+      bookA.people[0].entries[0].txnId = 'tA'; bookB.people[0].entries[0].txnId = 'tB'; bookA.people[0].entries[0].amt = 120;
+      ok(window.testSync.diffs(bookA, bookB, base117).length === 0, 'v75.84: the same entry filed with different Ledger rows is not a conflict');
+      var held117 = window.testSync.withSide({ people: [{ id: 'p117', name: 'Pal117', entries: [{ id: 'e1', amt: 1 }] }] },
+        [{ key: 'k', device: { person: { id: 'p117' }, entry: { id: 'e1', amt: 130 } }, cloud: { person: { id: 'p117' }, entry: { id: 'e1', amt: 120 } } }], 'cloud');
+      ok(held117.people[0].entries.length === 1 && held117.people[0].entries[0].amt === 120, 'v75.84: Decide later keeps the cloud its own version');
+      // one friend entry filed on two devices: the merge keeps one entry, and so one Ledger row
+      await F.addOwedPerson('Pal117b');
+      var pb117 = F.getOwed().people[F.getOwed().people.length - 1];
+      await F.addOwedEntry(pb117.id, { dir: 'ipf', amt: 40, total: 100, mine: 60, theirs: 40, cat: 'Food', note: 'Dup117', acc: 'CASH::Cash', d: F.todayISO() });
+      await sleep(40);
+      var e117 = pb117.entries[pb117.entries.length - 1], t1 = e117.txnId;
+      ok(!!t1 && st.txns.some(function (t) { return t.id === t1; }), 'v75.84 setup: the entry filed my share');
+      var t1row = st.txns.filter(function (t) { return t.id === t1; })[0];
+      var rp117 = JSON.parse(JSON.stringify(pb117));
+      var re117 = rp117.entries[rp117.entries.length - 1];
+      re117.txnId = 't117other'; re117.syncAt = new Date(Date.now() + 60000).toISOString(); rp117.syncAt = re117.syncAt;
+      var rt117 = Object.assign({}, t1row, { id: 't117other' });
+      await window.testSync.applyRemote({ txns: [rt117], plans: [], owed: { people: [rp117] }, moneyLog: [] });
+      await sleep(40);
+      var mine117 = st.txns.filter(function (t) { return t.id === t1 || t.id === 't117other'; });
+      ok(mine117.length === 1 && mine117[0].id === 't117other', 'v75.84: the second Ledger row of one entry is dropped after the merge');
+      var ent117 = F.getOwed().people.filter(function (p) { return p.id === pb117.id; })[0].entries.filter(function (e) { return e.id === e117.id; });
+      ok(ent117.length === 1 && ent117[0].txnId === 't117other', 'v75.84: one entry, pointing at the row that stayed');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
