@@ -2755,6 +2755,12 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.83 (boss: 'allow to take from pots money im using in owed' -> 'show it as an expandable hint' -> 'use pay' -> 'put it above note' -> 'build it'): the Owed form's folded 'Pay from a savings pot?' (above Note) stores e.pot on the entry; pot balances and history count Owed draws and paybacks",
+          "function owedPotUses(pid)" in js and "owedPotUses(p.id).forEach(function (u) { uses += u.a; });" in js
+          and "<span>Pay from a savings pot?</span>" in js and "pot: owedPotPick(f, dir)" in js
+          and "if (potP && owed > 0) e.pot = potP;" in js and "if (prev.pot) e.pot = prev.pot; else delete e.pot;" in js
+          and ".oent-potbox{" in html and "'75.83': [" in js and "PART 116: v75.83" in smoke
+          and js.index("class=\"oent-potrow\"") < js.index("'<div class=\"oent-noterow\">' +"))
     check("v75.82 (boss: 'in wallet remove tap a ... wallet.'): the Wallet's 'Tap a number to match it to your bank or wallet.' hint is gone",
           'id="liveHint"' not in html and "Tap a number to match it" not in html and "byId('liveHint')" not in js
           and "'75.82': [" in js)
@@ -2782,7 +2788,7 @@ def main():
           and "'75.77': [" in js and "PART 112: v75.77" in smoke)
     check("v75.76 (boss: 'in owed, mockup for entry form with option to split 50:50 when i type in total' -> 'c'): a 'Split it? X each' line under Total (ipf / tpf, valid total, Mine and Theirs empty) fills both halves in one tap without closing the form",
           'class="oent-half" data-ow-half hidden' in js and "function owedHalfHint(form, dir)" in js and "function owedHalfFill(form)" in js
-          and "!b.hasAttribute('data-ow-half')) owedActAt" in js and ".oent-half[hidden]{display:none}" in html
+          and "!b.hasAttribute('data-ow-half')" in js and ".oent-half[hidden]{display:none}" in html  # v75.83: the pot buttons joined that list
           and "'75.76': [" in js and "PART 111: v75.76" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
           "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html

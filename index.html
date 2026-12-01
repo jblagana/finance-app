@@ -452,6 +452,17 @@ select.ow-sort{flex:0 0 auto;width:auto;font-size:12.5px;font-weight:600;padding
 .oent-eq.bad{color:var(--warn)}
 .oent-half{display:inline-block;margin:4px 0 0;padding:4px 0;min-height:0;width:auto;border:0;background:none;color:var(--acc);font:inherit;font-size:13px;font-weight:700;cursor:pointer} /* v75.76 */
 .oent-half[hidden]{display:none}
+.oent-potrow{margin:10px 0 2px} /* v75.83: Pay from a savings pot? */
+.oent-pothint{display:inline-flex;align-items:center;gap:5px;padding:4px 0;min-height:0;width:auto;border:0;background:none;color:var(--acc);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.oent-pothint svg{flex:0 0 auto;transition:transform .15s}
+.oent-pothint.open svg{transform:rotate(90deg)}
+.oent-potbox{margin:6px 0 4px;padding:9px 10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+.oent-potbox[hidden]{display:none}
+.oent-potchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.oent-pchip{min-height:0;width:auto;margin:0;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+.oent-pchip.on{border-color:var(--acc);color:var(--acc);font-weight:700}
+.oent-potlab{font-size:12px;color:var(--mut);margin:2px 0 4px}
+.oent-potnew{margin:0 0 6px;font-size:12.5px;font-weight:700;color:var(--ok)}
 /* v23: quick-sum hint under the Add-sheet amount (the prepay path) */
 .amtEq{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--acc)}
 .amtEq.bad{color:var(--warn)}

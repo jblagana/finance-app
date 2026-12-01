@@ -5978,6 +5978,36 @@
     out.sort();
     return out;
   }
+  // v75.83 (boss: 'how do u propose to allow to take from pots money im using in owed' -> 'show it as an expandable
+  // hint' -> 'use pay' -> 'put it above note' -> 'build it'): an Owed entry can draw from a savings pot (I paid for
+  // them: the whole bill or only my share) and a payback can go back into it. The draw rides on the entry as
+  // e.pot = { id, amt } (ipf = taken out, tmb = put back), so removing or editing the entry moves the pot with it.
+  function owedPotUses(pid) {
+    var out = [];
+    ((state.owed && state.owed.people) || []).forEach(function (p) {
+      (p.entries || []).forEach(function (e) {
+        if (!e || !e.pot || String(e.pot.id) !== String(pid)) return;
+        var a = Number(e.pot.amt) || 0;
+        if (!(a > 0)) return;
+        out.push({ d: e.d, a: e.dir === 'tmb' ? -a : a, who: p.name || '', note: e.note || '', dir: e.dir, person: p.id });
+      });
+    });
+    return out;
+  }
+  // what this person still has to pay back into the pot: their share of each draw, less the paybacks put back
+  function owedPotLeft(personId, potId, skipEid) {
+    var out = 0;
+    ((state.owed && state.owed.people) || []).forEach(function (p) {
+      if (String(p.id) !== String(personId)) return;
+      (p.entries || []).forEach(function (e) {
+        if (!e || (skipEid && e.id === skipEid) || !e.pot || String(e.pot.id) !== String(potId)) return;
+        var a = Number(e.pot.amt) || 0;
+        if (e.dir === 'ipf') out += Math.min(a, Number(e.amt) || 0);
+        else if (e.dir === 'tmb') out -= a;
+      });
+    });
+    return r2(Math.max(0, out));
+  }
   function savingData() {
     var today = todayISO(), out = { total: 0, items: [], pending: 0 };
     (state.plans || []).forEach(function (p) {
@@ -5997,6 +6027,7 @@
       }
       var adds = 0; Object.keys(p.potAdds || {}).forEach(function (k) { adds += Number(p.potAdds[k]) || 0; });
       var uses = 0; planLinkedTxns(p.id).forEach(function (t) { uses += Number(t.amount) || 0; });
+      owedPotUses(p.id).forEach(function (u) { uses += u.a; }); // v75.83: Owed draws out, paybacks back in
       var bal = r2(adds - uses), goal = Number(p.goal) || 0;
       // v74.87 (boss: 'Make it automatic'): every date up to the end of THIS cycle that is not skipped and not
       // already confirmed tops the pot up by itself (no ask), capped at the goal — set aside from the cycle's start,
@@ -10093,6 +10124,12 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       Object.keys(p.potAdds || {}).forEach(function (k) { hist.push({ d: /^\d{4}-/.test(k) ? k : '', k: k, t: /^\d{4}-/.test(k) ? 'added' : 'extra added', a: Number(p.potAdds[k]) || 0, s: 1 }); });
       (it.auto || []).forEach(function (q) { hist.push({ d: q.date, t: q.ahead ? 'set aside · auto' : 'added · auto', a: q.amount, s: 1, sk: true }); }); // v74.87
       planLinkedTxns(p.id).forEach(function (t) { hist.push({ d: t.date, t: 'used' + (t.note ? ' · ' + esc(t.note) : ''), a: Number(t.amount) || 0, s: -1 }); });
+      var potWait = {}; // v75.83: the Owed legs + who still owes the pot
+      owedPotUses(p.id).forEach(function (u) {
+        hist.push({ d: u.d, t: (u.a < 0 ? esc(u.who) + ' paid back' : 'Owed · ' + esc(u.who)) + (u.note ? ' · ' + esc(u.note) : ''), a: Math.abs(u.a), s: u.a < 0 ? 1 : -1 });
+        if (!potWait[u.person]) potWait[u.person] = { who: u.who, left: owedPotLeft(u.person, p.id) };
+      });
+      Object.keys(potWait).forEach(function (k) { if (potWait[k].left > 0.004) h += '<div class="pdnote">Waiting from ' + esc(potWait[k].who) + ': ' + amtOf(potWait[k].left) + ' back to this pot.</div>'; });
       potDates(p, it.cut || today).forEach(function (d) { if (d > (it.cut || today)) return; var r = resolveOccurrence(p, d); if (r && r.skip) hist.push({ d: d, t: 'skipped', a: 0, s: 0, un: true }); });
       hist.sort(function (a, b) { return (a.d || '9') < (b.d || '9') ? 1 : -1; });
       if (hist.length) {
@@ -10845,6 +10882,11 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       '<select class="oent-cat">' + owedCatOptions('') + '</select>' +
       '</div>' +
       '</div>' +
+      // v75.83: Pay from a savings pot? - folded; owedPotRender fills it
+      '<div class="oent-potrow" style="display:none">' +
+      '<button type="button" class="oent-pothint" data-ow-pothint aria-expanded="false"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>Pay from a savings pot?</span></button>' +
+      '<div class="oent-potbox" hidden></div>' +
+      '</div>' +
       '<div class="oent-noterow">' +
       '<label>Note</label>' +
       '<input type="text" class="oent-note" maxlength="60" autocomplete="off">' +
@@ -11263,6 +11305,90 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var hp = owedHalfParts(tot);
       b.textContent = 'Split it? ' + (hp.mine === hp.theirs ? lnMoney0(hp.theirs) + ' each' : lnMoney0(hp.mine) + ' / ' + lnMoney0(hp.theirs)) + ' \u203a';
     }
+    owedPotRender(form, dir); // v75.83: the pot line follows the same amounts
+  }
+  // v75.83: the pots, and what the form would take from / put back into one
+  function owedPotList() {
+    var out = [];
+    savingData().items.forEach(function (it) { if (it.type === 'pot') out.push({ id: String(it.p.id), name: it.p.name || 'Pot', held: r2(it.held) }); });
+    return out;
+  }
+  function owedPotCalc(form, dir) {
+    var res = { show: false };
+    if (!form || !form.querySelector || (dir !== 'ipf' && dir !== 'tmb')) return res;
+    var pots = owedPotList();
+    if (!pots.length) return res;
+    var pid = form.getAttribute('data-ow-for'), eid = form.getAttribute('data-ow-edit') || '';
+    var prevE = null;
+    ((state.owed && state.owed.people) || []).forEach(function (p) { if (String(p.id) === String(pid)) (p.entries || []).forEach(function (e) { if (eid && e.id === eid) prevE = e; }); });
+    var num = function (sel) { var x = form.querySelector(sel); var v = x ? evalExpr(String(x.value || '').trim()) : null; return v === null ? 0 : v; };
+    var T = num('.oent-amt'), M = num('.oent-mine'), Th = num('.oent-theirs');
+    if (dir === 'ipf' && !(M > 0) && T > 0 && Th > 0) M = r2(T - Th);
+    if (dir === 'ipf' && !(T > 0)) T = r2(M + Th);
+    if (dir === 'tmb' && !(T > 0) && !eid) T = owedSettleAmount(pid, 'tmb');
+    T = r2(Math.max(0, T)); M = r2(Math.max(0, M));
+    var set = form.getAttribute('data-potset') === '1', pick = form.getAttribute('data-pot') || '';
+    if (dir === 'ipf') { // an empty pot has nothing to pay with (the edited entry's own pot stays)
+      pots = pots.filter(function (x) { return x.held > 0.004 || !!(prevE && prevE.pot && String(prevE.pot.id) === x.id); });
+      if (!pots.length) return res;
+    }
+    if (dir === 'tmb') { // only the pots this person owes back to (largest first); picked for you
+      pots = pots.filter(function (x) { x.left = owedPotLeft(pid, x.id, eid); return x.left > 0.004 || !!(prevE && prevE.pot && String(prevE.pot.id) === x.id); });
+      if (!pots.length) return res;
+      pots.sort(function (a, b) { return b.left - a.left; });
+      if (!set) pick = pots[0].id;
+    }
+    var cur = null;
+    pots.forEach(function (x) { if (x.id === pick) cur = x; });
+    var amt = 0, before = 0, mode = 'all', want = 0;
+    if (cur) {
+      before = cur.held;
+      if (prevE && prevE.pot && String(prevE.pot.id) === cur.id) before = r2(before + (prevE.dir === 'tmb' ? -1 : 1) * (Number(prevE.pot.amt) || 0)); // the edited entry's own draw back out
+      if (dir === 'ipf') {
+        mode = (form.getAttribute('data-potamt') === 'mine' && M > 0 && T > M) ? 'mine' : 'all';
+        want = mode === 'mine' ? M : T;
+        amt = Math.min(want, Math.max(0, before));
+      } else { want = T; amt = Math.min(T, cur.left); }
+      amt = r2(Math.max(0, amt));
+    }
+    return { show: true, pots: pots, cur: cur, amt: amt, want: r2(want), before: r2(before), after: r2(before + (dir === 'tmb' ? amt : -amt)), mode: mode, T: T, M: M, dir: dir };
+  }
+  function owedPotRender(form, dir) {
+    var row = form && form.querySelector ? form.querySelector('.oent-potrow') : null;
+    if (!row) return;
+    if (!dir) { var ck = form.querySelector('input[name="owdir"]:checked'); dir = ck ? ck.value : 'ipf'; }
+    var c = owedPotCalc(form, dir);
+    if (!c.show) { row.style.display = 'none'; return; }
+    row.style.display = '';
+    var open = form.getAttribute('data-potopen') === '1';
+    var btn = row.querySelector('.oent-pothint'), lab = btn && btn.querySelector('span'), box = row.querySelector('.oent-potbox');
+    var P = function (v) { return '\u20b1' + lnMoney0(v); };
+    var txt = dir === 'tmb'
+      ? (c.cur ? 'Goes back to ' + c.cur.name + ' pot \u00b7 change' : 'Put it back in a savings pot?')
+      : (c.cur && !open ? 'From ' + c.cur.name + ' pot \u00b7 ' + P(c.amt) : 'Pay from a savings pot?');
+    if (lab) lab.textContent = txt;
+    if (btn) { btn.setAttribute('aria-expanded', open ? 'true' : 'false'); btn.classList.toggle('open', open); }
+    if (!box) return;
+    box.hidden = !open;
+    if (!open) { box.innerHTML = ''; return; }
+    var h = '<div class="oent-potchips"><button type="button" class="oent-pchip' + (c.cur ? '' : ' on') + '" data-ow-pot="">None</button>';
+    c.pots.forEach(function (x) {
+      h += '<button type="button" class="oent-pchip' + (c.cur && c.cur.id === x.id ? ' on' : '') + '" data-ow-pot="' + esc(x.id) + '">' + esc(x.name) + ' ' + P(x.held) + '</button>';
+    });
+    h += '</div>';
+    if (c.cur && dir === 'ipf' && c.M > 0 && c.T > c.M) {
+      h += '<div class="oent-potlab">How much</div><div class="oent-potchips">' +
+        '<button type="button" class="oent-pchip' + (c.mode === 'all' ? ' on' : '') + '" data-ow-potamt="all">All ' + P(c.T) + '</button>' +
+        '<button type="button" class="oent-pchip' + (c.mode === 'mine' ? ' on' : '') + '" data-ow-potamt="mine">Mine ' + P(c.M) + '</button></div>';
+    }
+    if (c.cur) h += '<p class="oent-potnew">' + esc(c.cur.name) + ' ' + P(c.before) + ' \u2192 ' + P(c.after) +
+      (dir === 'ipf' && c.amt < c.want - 0.004 ? ' (all it holds)' : '') + '</p>';
+    box.innerHTML = h;
+  }
+  function owedPotPick(form, dir) {
+    var c = owedPotCalc(form, dir);
+    if (!c.show || !c.cur || !(c.amt > 0)) return null;
+    return { id: c.cur.id, amt: c.amt };
   }
   function owedHalfFill(form) {
     var a = form && form.querySelector('.oent-amt'), m = form && form.querySelector('.oent-mine'), t = form && form.querySelector('.oent-theirs');
@@ -11302,6 +11428,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         labs[j].className = inp && inp.checked ? 'sel' : '';
       }
     }
+    ['data-pot', 'data-potset', 'data-potamt', 'data-potopen'].forEach(function (k) { f.removeAttribute(k); }); // v75.83
     owedFormSections(f, 'ipf');
     var sb = f.querySelector('[type="submit"]');
     if (sb) sb.textContent = 'Add entry';
@@ -11852,6 +11979,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (total > 0) e.total = total;
     }
     if (dir !== 'tpf' && acc) e.acc = acc; // ipf/itb/tmb: the pick rides on the entry (tpf files on Cash)
+    var potP = (data.pot && data.pot.id && Number(data.pot.amt) > 0 && (dir === 'ipf' || dir === 'tmb')) ? { id: String(data.pot.id), amt: r2(data.pot.amt) } : null; // v75.83
+    if (potP && owed > 0) e.pot = potP;
     p.updated = new Date().toISOString(); // v72.7: recent-sort key
     var step = Promise.resolve();
     if (ledger > 0) {
@@ -11859,6 +11988,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         date: e.d, account: 'Cash', kind: 'cash_out',
         category: e.cat, amount: ledger, note: owedMineNote(e.note, p.name)
       };
+      if (potP && !(owed > 0) && dir === 'ipf') { // v75.83: only yours (no entry) - the Ledger row itself is the pot spend
+        var potPl = planById(potP.id);
+        tData.planRef = { planId: potP.id, date: 'pot', name: potPl ? potPl.name : '', amount: 0 };
+      }
       if (dir === 'ipf') { // the filed part leaves the picked account
         var isCard = acc.indexOf('CARD::') === 0;
         tData.account = acc.split('::').pop() || 'Cash';
@@ -13545,6 +13678,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // v72.49: the pick rides on the entry (never on tpf, which files on
     // Cash implicitly); a legacy empty pick still means "no account"
     if (nextDir === 'tpf' || !acc) delete e.acc; else e.acc = acc;
+    if (data.pot !== undefined) { // v75.83: the form's pot pick replaces the old one
+      if (data.pot && data.pot.id && Number(data.pot.amt) > 0 && (nextDir === 'ipf' || nextDir === 'tmb')) e.pot = { id: String(data.pot.id), amt: r2(data.pot.amt) };
+      else delete e.pot;
+    }
     if (!files) e.txnId = null;
     e.theirsTxnId = null; delete e.theirsBumpId; // the old pair goes first (re-filed below)
     p.updated = new Date().toISOString(); // v72.7: recent-sort key
@@ -13587,6 +13724,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         if (prev.theirsTxnId) e.theirsTxnId = prev.theirsTxnId; else delete e.theirsTxnId; // v73.72
         if (prev.theirsBumpId) e.theirsBumpId = prev.theirsBumpId; else delete e.theirsBumpId;
         if (prev.cov) e.cov = prev.cov; else delete e.cov; // v74.93
+        if (prev.pot) e.pot = prev.pot; else delete e.pot; // v75.83
         if (e.cid && connLive(p)) { e.cv = cvNow; connStampMine(p, e, true); } // v75.02: the undone values go back as a new version
         var u = Promise.resolve();
         // v73.72: undo removes the NEW theirs pair, then restores the old one
@@ -13724,7 +13862,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     });
     body.addEventListener('click', function (ev) { // v75.70: see owedBusyCards
       var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-      if (b && !b.hasAttribute('data-ow-toggle') && !b.hasAttribute('data-ow-edit-e') && !b.hasAttribute('data-cn-rej') && !b.hasAttribute('data-ow-half')) owedActAt = Date.now(); // v75.76: the 50:50 tap keeps the form
+      if (b && !b.hasAttribute('data-ow-toggle') && !b.hasAttribute('data-ow-edit-e') && !b.hasAttribute('data-cn-rej') && !b.hasAttribute('data-ow-half') && !b.hasAttribute('data-ow-pothint') && !b.hasAttribute('data-ow-pot') && !b.hasAttribute('data-ow-potamt')) owedActAt = Date.now(); // v75.76: the 50:50 tap keeps the form
     }, true);
     body.addEventListener('submit', function (ev) {
       var f = ev.target;
@@ -13779,7 +13917,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         // informational, tpf ignored (Cash implicit)
         acc: (f.querySelector('.oent-acc') || { value: 'CASH::Cash' }).value || 'CASH::Cash',
         // v72.25→v72.49: the category pick (shown for ipf + tpf; 'Unsorted' fallback)
-        cat: (f.querySelector('.oent-cat') || { value: 'Unsorted' }).value || 'Unsorted'
+        cat: (f.querySelector('.oent-cat') || { value: 'Unsorted' }).value || 'Unsorted',
+        pot: owedPotPick(f, dir) // v75.83: { id, amt } or null
       };
       f.setAttribute('data-ow-done', '1'); // v75.70: saved - the next redraw replaces this card
       owedActAt = Date.now();
@@ -13903,6 +14042,11 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
                 }
                 var c3 = f3.querySelector('.oent-cat'); // v72.28: rebuild options (a stale saved category stays selectable)
                 if (c3) c3.innerHTML = owedCatOptions(ee.cat || '');
+                f3.setAttribute('data-potset', '1'); // v75.83: the entry's own pot pick (or none)
+                if (ee.pot && ee.pot.id) {
+                  f3.setAttribute('data-pot', String(ee.pot.id));
+                  if ((ee.dir || 'ipf') === 'ipf' && Number(ee.mine) > 0 && Math.abs((Number(ee.pot.amt) || 0) - Number(ee.mine)) < 0.005 && Number(ee.total) > Number(ee.mine)) f3.setAttribute('data-potamt', 'mine');
+                }
                 owedFormSections(f3, ee.dir || 'ipf');
                 var n3 = f3.querySelector('.oent-note');
                 if (n3) n3.value = ee.note || '';
@@ -14015,6 +14159,17 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (/oent-(amt|mine|theirs)/.test(t.className)) owedHalfHint(t.closest ? t.closest('.oent') : null); // v75.76
     });
     body.addEventListener('click', function (ev) { // v75.76: the one-tap 50:50
+      var pk = ev.target && ev.target.closest ? ev.target.closest('[data-ow-pothint],[data-ow-pot],[data-ow-potamt]') : null;
+      if (pk) { // v75.83: the pot line - open/close, pick a pot, All / Mine
+        ev.preventDefault();
+        var fm = pk.closest('.oent');
+        if (!fm) return;
+        if (pk.hasAttribute('data-ow-pothint')) fm.setAttribute('data-potopen', fm.getAttribute('data-potopen') === '1' ? '0' : '1');
+        else if (pk.hasAttribute('data-ow-pot')) { fm.setAttribute('data-pot', pk.getAttribute('data-ow-pot')); fm.setAttribute('data-potset', '1'); }
+        else fm.setAttribute('data-potamt', pk.getAttribute('data-ow-potamt'));
+        owedPotRender(fm);
+        return;
+      }
       var hb = ev.target && ev.target.closest ? ev.target.closest('[data-ow-half]') : null;
       if (!hb) return;
       ev.preventDefault();
@@ -15023,12 +15178,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.82, live: new Date(2026, 11, 1, 3, 27) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.83, live: new Date(2026, 11, 1, 15, 23) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.83': ['Owed: "Pay from a savings pot?" (under Account) lets I paid for them take the whole bill or only your share from a pot; when they pay you back, it goes back into that pot (you can change it). The pot\u2019s history shows both, and who still owes it.'],
     '75.82': ['Wallet: the "Tap a number to match it to your bank or wallet" line at the top is gone.'],
     '75.81': ['The keyboard no longer covers what you are typing in: Paste an invite (the link button in Owed), the Add sheet\u2019s note, plans, Settings, Your numbers, the Coach chat and the other pop-ups now ride up above the keyboard, like the Wallet.'],
     '75.80': ['Wallet: closing it after tapping a balance you did not change puts that balance back in its box with the pencil.', 'Wallet: the sheet rides up above the keyboard the moment you tap a balance, so the field and its buttons stay in view.'],
@@ -16945,6 +17101,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     reconData: reconData, openLive: openLive, lnUtil: lnUtil, reconCardHTML: reconCardHTML, // v73.73: the Reconcile card data (smoke drives the live values + hierarchy)
     reconSetInput: reconSetInput, // v73.73: the row edit (smoke drives the absorption rule)
     reconParseInput: reconParseInput, // v73.77: the quick-sum parser (evalExpr + fallback)
+    owedPotUses: owedPotUses, owedPotLeft: owedPotLeft, // v75.83
     reconChanged: reconChanged, // v73.73: which single row files (the mock's no-double-count rule)
     reconSave: reconSave, // v73.73: the save (re-anchor + the 'Reconcile' row)
     reconCancel: reconCancel, // v73.73: the cancel (the edit is dropped)

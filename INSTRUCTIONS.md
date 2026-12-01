@@ -1,3 +1,7 @@
+## 2026-12-01 - "build it" (Owed: pay from a savings pot - folded hint above Note)
+Status: **done** - v75.83 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Owed form: a folded "Pay from a savings pot?" line under Account / above Note (ipf; tmb only when this person owes a pot back, shown as "Goes back to <pot> pot · change"). Open = None + pot chips with balances, All / Mine on a split, "<pot> before -> after". Hidden when there are no pots.
+- [x] Stored on the entry as e.pot = { id, amt } (ipf out, tmb back in); savingData counts it in the pot's used, the pot sheet's history lists both legs plus "Waiting from <name>". Edit prefills it, undo restores it; an ipf with only your part (no entry) links its Ledger row to the pot (planRef 'pot'). Smoke PART 116, check_site v75.83.
 ## 2026-12-01 - "in wallet remove "tap a ... wallet.""
 Status: **done** - v75.82 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Removed #liveHint ("Tap a number to match it to your bank or wallet.") from the Wallet sheet and its show/hide in openLive. check_site v75.82.

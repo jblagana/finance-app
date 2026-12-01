@@ -4857,6 +4857,19 @@ waitReady().then(async function (F) {
       // ============ PART 115: v75.80 - reconChanged ============
       console.log('\n== PART 115: v75.80 - an untouched Wallet edit is not a change ==');
       ok(typeof F.reconChanged === 'function' && !F.reconChanged(F.reconData()), 'v75.80: no edit in progress = no change');
+      // ============ PART 116: v75.83 - Owed draws from / pays back into a pot ============
+      console.log('\n== PART 116: v75.83 - Owed + savings pot ==');
+      await F.addOwedPerson('Pal116');
+      var p116 = F.getOwed().people[F.getOwed().people.length - 1];
+      var sum116 = function () { var s = 0; F.owedPotUses('pot116').forEach(function (u) { s += u.a; }); return Math.round(s * 100) / 100; };
+      await F.addOwedEntry(p116.id, { dir: 'ipf', amt: 60, total: 100, mine: 40, theirs: 60, cat: 'Food', note: 'Pot116', acc: 'CASH::Cash', d: F.todayISO(), pot: { id: 'pot116', amt: 100 } });
+      await sleep(30);
+      ok(sum116() === 100, 'v75.83: the whole bill came out of the pot');
+      ok(F.owedPotLeft(p116.id, 'pot116') === 60, 'v75.83: their 60 is owed back to the pot');
+      await F.addOwedEntry(p116.id, { dir: 'tmb', amt: 60, total: 60, acc: 'CASH::Cash', d: F.todayISO(), pot: { id: 'pot116', amt: 60 } });
+      await sleep(30);
+      ok(sum116() === 40, 'v75.83: the payback went back in (only my 40 is spent)');
+      ok(F.owedPotLeft(p116.id, 'pot116') === 0, 'v75.83: nothing left to pay back to the pot');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
