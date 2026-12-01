@@ -1,3 +1,9 @@
+## 2026-12-01 - "do all" (cont.: sync review #4, the Wallet)
+Status: **done** - v75.88 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] A Wallet reconcile re-anchors EVERY account (not one), so the merge keeps the newer base and re-applies the other device's 'Reconcile' rows (n = NEW - LIVE per account) that the winner never saw and that the agreed copy did not hold (base3.base + base3.recon = its Reconcile rows, saved with the plans; no time comparison, so a fast clock cannot skip one). Other base fields merge3 with the agreed copy. The overlay follows the side whose accounts won; a corrected base sets keepAdjOnce (no false rebase).
+- [x] Checked on a LOCAL copy of the Nov 30 book (scratch harness, deleted after): the overlay rebuilds exactly from the 252 entries; phone reconcile + laptop spend + laptop reconcile merged either way = every live balance right; the old rule lost the phone's 100.
+- [ ] Settings balance edits ('Adjustment' rows) on two devices: still newest-wins (their n is a base diff, not NEW - LIVE).
+- Smoke PART 121; check_site v75.88.
 ## 2026-12-01 - "do all" (sync review #8 passphrase + old duplicates; then the Wallet merge)
 Status: **done** - v75.87 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] #8 the cloud copy is a v3 envelope: AES-GCM with a key derived once per passphrase (PBKDF2-SHA256 310k, salt ks in the envelope). The device keeps only that key (non-extractable CryptoKey, IndexedDB meta 'cloudKey'); the old stored passphrase (fin.cloud.v1 pass) is dropped after the first good sync; a typed passphrase lives in memory until it unlocks. v1/v2 copies still open with the passphrase and are re-sealed as v3.

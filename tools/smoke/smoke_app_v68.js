@@ -395,7 +395,7 @@ global.indexedDB = {
 
 var src = fs.readFileSync(APP, 'utf8');
 eval(src.replace('  function cloudSync() {', [
-  '  window.testSync = { applyRemote: syncApplyRemote, sync: cloudSync, diffs: owedDifferences, withSide: owedWithSide,',
+  '  window.testSync = { applyRemote: syncApplyRemote, applyBook: applySyncBook, sync: cloudSync, diffs: owedDifferences, withSide: owedWithSide,',
   '    connect: function (db) { cloudFb = { db: db }; cloudUser = { uid: "test" }; } };',
   '  function cloudSync() {'
 ].join('\n')));
@@ -4992,6 +4992,31 @@ waitReady().then(async function (F) {
       var g120 = F.owedDupGroups().filter(function (g) { return g.p.id === pd120.id; });
       ok(g120.length === 1 && g120[0].keep.id === 'oe120a' && g120[0].extra.length === 1 && g120[0].extra[0].id === 'oe120b', 'v75.87: the duplicate check finds one friend entry filed twice and keeps the agreed copy');
       pd120.entries = pd120.entries.filter(function (e) { return e.cid !== 'c120'; });
+      // ============ PART 121: v75.88 - a Wallet reconcile on each device: both corrections survive the merge ============
+      console.log('\n== PART 121: v75.88 - two reconciles on two devices ==');
+      var cp121 = function (x) { return JSON.parse(JSON.stringify(x)); };
+      var grab121 = function () { return { base: cp121(st.base), txns: cp121(st.txns), plans: cp121(st.plans), owed: cp121(st.owed), moneyLog: cp121(st.moneyLog), adj: cp121(st.adj), adjSig: st.adjSig, snapshot: cp121(st.snapshot) }; };
+      var put121 = function (s) { st.base = cp121(s.base); st.txns = cp121(s.txns); st.plans = cp121(s.plans); st.owed = cp121(s.owed); st.moneyLog = cp121(s.moneyLog); st.adj = cp121(s.adj); st.adjSig = s.adjSig; st.snapshot = cp121(s.snapshot); };
+      var live121 = function () { var d = F.reconData(), m = {}; d.cards.forEach(function (r) { m[r.name] = r.live; }); d.debits.forEach(function (r) { m[r.isCash ? 'Cash' : r.name] = r.live; }); return m; };
+      var S121 = grab121(), L121 = live121();
+      var card121 = F.reconData().cards[0].name;
+      var b3121 = { plans: {}, base: cp121(S121.base), recon: (S121.moneyLog || []).filter(function (e) { return e && e.k === 'a' && e.c === 'Reconcile'; }).map(function (e) { return String(e.at) + '|' + String(e.a) + '|' + String(e.tid || ''); }) };
+      // the phone: Cash to live + 100
+      F.reconSetInput('total', Math.round((F.reconData().totalLive + 100) * 100) / 100); F.reconSave(); await sleep(150);
+      var P121 = grab121();
+      // the laptop (later): a card to live - 30
+      put121(S121); await sleep(20);
+      F.reconSetInput(card121, Math.round((live121()[card121] - 30) * 100) / 100); F.reconSave(); await sleep(150);
+      var Lp121 = grab121();
+      put121(P121); await sleep(20);
+      await window.testSync.applyBook(Lp121, null, { base3: b3121 }); await sleep(150);
+      var got121 = live121();
+      ok(close(got121[card121], L121[card121] - 30), 'v75.88: the laptop’s card reconcile lands on the phone (got ' + got121[card121] + ')');
+      ok(close(got121.Cash, L121.Cash + 100), 'v75.88: and the phone’s own Cash reconcile is still there (got ' + got121.Cash + ' vs ' + (L121.Cash + 100) + ')');
+      put121(P121); await sleep(20);
+      await window.testSync.applyBook(Lp121, null, {}); await sleep(150);
+      ok(!close(live121().Cash, L121.Cash + 100), 'v75.88: (without the agreed copy the older reconcile is still lost - the old rule, kept for the gist)');
+      put121(S121); await sleep(30);
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

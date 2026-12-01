@@ -2754,6 +2754,13 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.88 (sync review #4, the Wallet, boss: 'do all'): the newer base still wins, but the other device's Wallet reconciles made after the agreed copy (its 'Reconcile' rows the winner never saw) are re-applied to the winner's accounts (n = NEW - LIVE); with the agreed copy the other base fields merge one by one; the overlay follows the side whose accounts won and a corrected base keeps it (no false rebase)",
+          "var rWins = !!(remote.base && (!local.base || ts(remote.base, 'edited') > ts(local.base, 'edited')));" in js
+          and "e.c === 'Reconcile' && !e.pa" in js and "!agreedR[mlKey(e)]" in js
+          and "base: b, baseSide: baseSide, baseReplayed: replayed," in js
+          and "merged.baseSide === 'remote'" in js and "state.keepAdjOnce = true; // v75.88" in js
+          and "JSON.stringify({ plans: plans, base: state.base || null, recon: recon })" in js
+          and "'75.88': [" in js and "PART 121: v75.88" in smoke)
     check("v75.87 (sync review #8 + old duplicates, boss: 'do all'): the cloud copy is a v3 envelope sealed with a key derived once per passphrase (310k PBKDF2, ks salt in the envelope) and kept as a non-extractable CryptoKey in IndexedDB - the passphrase is no longer stored (the old stored copy is dropped after the first good sync); Change passphrase re-seals under a new ks; a new cloud copy needs 10+ characters; Settings checks for one friend entry filed twice and removes the extras only on confirm",
           "var CLOUD_KDF_ITER = 310000;" in js and "function envSeal(obj, kinfo)" in js and "function cloudUnlock(env, uid)" in js
           and "if (env && env.v === 3) return cloudKeyDerive(passphrase, env.ks)" in js

@@ -8321,7 +8321,48 @@
       return out.sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); });
     }
     local = local || {}; remote = remote || {};
-    var b = (remote.base && ts(remote.base, 'edited') > ts(local.base, 'edited')) ? remote.base : local.base;
+    // v75.88 (sync review #4, the Wallet): the base is still one record and the newer copy wins, but a Wallet
+    // reconcile on the OTHER device is no longer lost. A reconcile re-anchors every account and files a 'Reconcile'
+    // row whose n = NEW - LIVE for its account; the rows the winning copy never saw (absent from its money log) are
+    // re-applied to the winner's accounts. The winner's live numbers plus the other device's entries (the overlay
+    // replay in applySyncBook) plus that correction is what the bank said. With the copy both devices last agreed on
+    // (base3.base), the other fields (budgets, salary, settings) merge one by one too.
+    var rWins = !!(remote.base && (!local.base || ts(remote.base, 'edited') > ts(local.base, 'edited')));
+    var b = rWins ? remote.base : local.base, baseSide = rWins ? 'remote' : 'local', replayed = 0;
+    if (local.base && remote.base && syncStable(local.base) !== syncStable(remote.base)) {
+      var winLog = rWins ? remote.moneyLog : local.moneyLog, loseLog = rWins ? local.moneyLog : remote.moneyLog, seenW = {};
+      (winLog || []).forEach(function (e) { if (e) seenW[mlKey(e)] = true; });
+      // only with the agreed copy, and only reconciles it did NOT hold (base3.recon = the Reconcile rows of the
+      // agreed book): one both devices already had (and one undone since) is in the agreed base, never re-applied.
+      // No agreed copy (gist, first sync, a copy saved before v75.88): newest wins, as before.
+      var b3b = base3 && base3.base, agreedR = null;
+      if (b3b && Array.isArray(base3.recon)) { agreedR = {}; base3.recon.forEach(function (k) { agreedR[k] = true; }); }
+      var replay = !agreedR ? [] : (loseLog || []).filter(function (e) {
+        return e && e.k === 'a' && e.c === 'Reconcile' && !e.pa && e.m && Math.abs(Number(e.n) || 0) > 0.004 && !seenW[mlKey(e)] && !agreedR[mlKey(e)];
+      });
+      if (b3b || replay.length) {
+        var win = rWins ? remote.base : local.base;
+        b = b3b ? merge3(local.base, remote.base, b3b, rWins) : JSON.parse(JSON.stringify(win));
+        b.accounts = JSON.parse(JSON.stringify(win.accounts || []));
+        b.edited = win.edited;
+        replay.sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); }).forEach(function (e) {
+          var nm = String(e.m).trim().toLowerCase(), acc = null;
+          b.accounts.forEach(function (a) { if (!acc && a && String(a.name || '').trim().toLowerCase() === nm) acc = a; });
+          if (!acc) {
+            if (nm !== 'cash') return;
+            acc = { name: 'Cash', kind: 'debit', value: 0, limit: 0, note: '' };
+            b.accounts.push(acc);
+          }
+          var v = r2((Number(acc.value) || 0) + (Number(e.n) || 0));
+          acc.value = acc.kind === 'card' ? cardClamp(acc, v) : v;
+          replayed++;
+        });
+        // nothing changed from the winner: keep it as is; otherwise the result is a NEW base (a newer stamp), so the
+        // winner's own device takes it on its next pull instead of keeping its copy on a tie
+        if (syncStable(b) === syncStable(win)) b = win;
+        else b.edited = syncNow();
+      }
+    }
     var lOwed = local.owed || { people: [] }, rOwed = remote.owed || { people: [] };
     var mTxns = mergeById(local.txns, remote.txns, idSet(remote.removedTxn, local.removedTxn));
     var left = new Map((lOwed.people || []).map(function (p) { return [p.id, p]; }));
@@ -8331,7 +8372,7 @@
       return other ? mergeOwedCard(card, other) : card;
     });
     return {
-      base: b,
+      base: b, baseSide: baseSide, baseReplayed: replayed, // v75.88
       txns: mTxns,
       plans: mergeById(local.plans, remote.plans, idSet(remote.removedPlan, local.removedPlan), function (l, r) {
         var rNewer = recStamp(r) > recStamp(l), b = base3 && base3.plans && base3.plans[l.id];
@@ -14817,7 +14858,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         // from the REMOTE txns to the merged ones; otherwise keep this phone's
         // overlay and move it from the local txns. (A pre-v74.06 push has no
         // adj: the local overlay is kept, as before.)
-        if (remote && remote.adj && (Number(remote.adj.mv) || 0) >= ADJ_MODEL_V && merged.base && merged.base === remote.base && merged.base !== state.base) { // v74.18: only a current-model overlay
+        if (remote && remote.adj && (Number(remote.adj.mv) || 0) >= ADJ_MODEL_V && merged.base && merged.baseSide === 'remote' && syncStable(remote.base) !== syncStable(state.base)) { // v74.18: only a current-model overlay; v75.88: the side whose accounts won
           state.adj = sanitizeAdj(remote.adj);
           if (typeof remote.adjSig === 'string' && remote.adjSig) state.adjSig = normalizeStoredSig(remote.adjSig);
           syncApplyAdj(Array.isArray(remote.txns) ? remote.txns : [], merged.txns || []);
@@ -14839,6 +14880,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         state.owed = merged.owed || { people: [] };
         state.moneyLog = merged.moneyLog || [];
         if (merged.base) state.base = migrateCardDays(migrateBaseKinds(merged.base));
+        if (merged.baseReplayed || (merged.base && merged.base !== local.base && merged.base !== remote.base)) state.keepAdjOnce = true; // v75.88: corrected accounts keep the overlay (no false rebase)
         migratePlanDrift(); // v74.09: a phone on an older version may push links on drifted plan dates
         return Promise.all(puts).then(function () {
           refreshLocalSnapshot();
@@ -15079,7 +15121,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   function syncBase3Save(uid) {
     var plans = {};
     (state.plans || []).forEach(function (p) { if (p && p.id) plans[p.id] = p; });
-    try { localStorage.setItem(syncBase3Key(uid), JSON.stringify({ plans: plans })); } catch (e) {}
+    var recon = (state.moneyLog || []).filter(function (e) { return e && e.k === 'a' && e.c === 'Reconcile'; })
+      .map(function (e) { return String(e.at) + '|' + String(e.a) + '|' + String(e.tid || ''); }); // syncMerge's mlKey
+    try { localStorage.setItem(syncBase3Key(uid), JSON.stringify({ plans: plans, base: state.base || null, recon: recon })); } catch (e) {} // v75.88: + the base and its reconciles
   }
   function owedDifferences(device, cloud, base) {
     var a = owedReviewRows(device), b = owedReviewRows(cloud);
@@ -15531,12 +15575,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.87, live: new Date(2026, 11, 1, 16, 9) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.88, live: new Date(2026, 11, 1, 16, 18) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.88': ['Cloud sync: reconciling one account in the Wallet on your phone and another on your laptop no longer loses one of them - both corrections land after the devices sync.'],
     '75.87': ['Cloud sync: your passphrase is no longer stored on the device - only a locked key made from it. Update every device; each one asks once if it needs the passphrase.', 'Cloud sync: Settings \u2192 Cloud can change the passphrase (10+ characters); your other devices will ask for the new one.', 'Settings \u2192 Cloud: Duplicate Owed entries checks for a friend\u2019s entry filed twice and removes the extra only when you confirm.'],
     '75.86': ['Cloud sync: something you delete on one device stays deleted on the others, even if an older copy (a device that was offline, an old gist) still has it. An Undo still brings it back everywhere.'],
     '75.85': ['Cloud sync: a pot top-up, a skipped date or a plan edit made on two devices now merge piece by piece instead of the newer copy replacing the whole plan.', 'Cloud sync: edit times no longer depend on each device\u2019s clock being right.'],
