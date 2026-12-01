@@ -1,3 +1,6 @@
+## 2026-12-01 - "make settings page pop lower in the page so theres not much empty space at the bottom"
+Status: **done** - v75.90 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] #setSheet height:auto (max-height stays 100dvh - 40px), so the sheet rises only as far as its rows; longer subpages scroll. All numbers (#numSheet) keeps its full height.
 ## 2026-12-01 - "further simplify the ui look of settings and its subpages, mockup first" -> "Yes, remove them"
 Status: **done** - v75.89 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Main page: two card groups of one-line rows with icons and the value on the right: Your numbers (one row, "N accounts" / "Set up your numbers"), Cloud sync (last sync), Coach (Online / Rules only), Backup and restore; Theme (inline Dark/Light), History, What's new (version), Replay tour, Check for update. No section labels or notes.

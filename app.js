@@ -15473,12 +15473,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.89, live: new Date(2026, 11, 1, 19, 52) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.90, live: new Date(2026, 11, 1, 20, 10) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.90': ['Settings now opens only as tall as its rows, so there is no empty space under them; a longer page still scrolls.'],
     '75.89': ['Settings is simpler: one short list - Your numbers, Cloud sync, Coach, Backup and restore, then Theme, History, What\u2019s new, the tour and updates - each showing its current value.', 'The Coach switches live on the Coach page (Worker and your own key under Advanced); Back up, Restore and Export live on Backup and restore.', 'Gone: Recover missing Owed entries and the old GitHub gist page (Cloud sync covers both); the gist token saved on this phone is deleted.'],
     '75.88': ['Cloud sync: reconciling one account in the Wallet on your phone and another on your laptop no longer loses one of them - both corrections land after the devices sync.'],
     '75.87': ['Cloud sync: your passphrase is no longer stored on the device - only a locked key made from it. Update every device; each one asks once if it needs the passphrase.', 'Cloud sync: Settings \u2192 Cloud can change the passphrase (10+ characters); your other devices will ask for the new one.', 'Settings \u2192 Cloud: Duplicate Owed entries checks for a friend\u2019s entry filed twice and removes the extra only when you confirm.'],

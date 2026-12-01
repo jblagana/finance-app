@@ -1341,6 +1341,7 @@ button.cmlink.pdnotpay{display:block;margin:10px auto 0;color:var(--bad);font-si
 .sheet-x:active{background:var(--badSoft);color:var(--bad)}
 .sheet-b{padding:4px 16px calc(22px + env(safe-area-inset-bottom))}
 #setSheet,#numSheet{max-height:calc(100dvh - 40px);height:calc(100dvh - 40px);background:var(--bg)}
+#setSheet{height:auto} /* v75.90: Settings hugs its rows (still capped at full height) - no empty space under them */
 #setSheet .card,#numSheet .card{border-radius:16px;padding:4px 14px 14px}
 #setSheet .card>h2{margin:12px 0 8px;color:var(--mut)}
 #setSheet .card .note{font-size:12.5px}

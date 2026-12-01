@@ -2751,6 +2751,8 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.90 (boss: 'make settings page pop lower in the page so theres not much empty space at the bottom'): the Settings sheet is as tall as its content, capped at full height",
+          "#setSheet{height:auto}" in html and "'75.90': [" in js)
     check("v75.89 (boss: 'further simplify the ui look of settings and its subpages, mockup first' -> 'Yes, remove them'): Settings is two short groups of one-line rows with the value on the right (Your numbers one row; Cloud sync / Coach / Backup and restore pages; Theme switch inline); Coach holds the switches with the Worker and own key under Advanced; Backup holds the file actions; Cloud shows a status card, one Sync now button, plain rows and the passphrase box only when needed; Recover missing Owed, the gist page, goalPace and shadowLog are gone",
           '<section class="card set-list set-g-2">' in html and 'class="segctl set-seg" id="themeSeg"' in html
           and '<h2 class="numnav-t sp-t">Coach</h2>' in html and '<details class="set-adv"><summary>Advanced · Worker and your own key</summary>' in html
