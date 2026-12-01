@@ -4534,6 +4534,7 @@ waitReady().then(async function (F) {
       for (var n = 0; uploads.length < 2 && n < 150; n++) await sleep(20);
       ok(uploads.length === 2, 'cloud sync: queues a second upload without another user action');
       if (uploads.length >= 2) {
+        ok(JSON.parse(uploads[0]).v === 3 && !!JSON.parse(uploads[0]).ks, 'v75.87: the cloud copy is a v3 envelope sealed with this device\u2019s key (ks rides along)');
         var first = await F.syncDecrypt(JSON.parse(uploads[0]), pass);
         var second = await F.syncDecrypt(JSON.parse(uploads[1]), pass);
         ok(!first.txns.some(function (row) { return row.id === laterId; }) &&
@@ -4971,6 +4972,26 @@ waitReady().then(async function (F) {
       ok(!F.syncTombRead().some(function (e) { return e.id === 'old119'; }), 'v75.86: a delete older than a year is let go');
       await F.deleteTxn(z119); await sleep(30);
       global.localStorage.getItem = gi119; global.localStorage.setItem = si119;
+      // ============ PART 120: v75.87 - the cloud key; old duplicates ============
+      console.log('\n== PART 120: v75.87 - stored key + duplicate check ==');
+      var ks120 = 'AAAAAAAAAAAAAAAAAAAAAA==';
+      var k120 = await F.cloudKeyDerive('a long passphrase 120', ks120);
+      ok(k120 && k120.extractable === false, 'v75.87: the stored key cannot be read back out (non-extractable)');
+      var env120 = await F.envSeal({ n: 120, z: new Array(50).fill('x') }, { ks: ks120, k: k120 });
+      ok(env120.v === 3 && env120.ks === ks120 && !('salt' in env120), 'v75.87: a v3 envelope names its key salt (ks), no per-copy salt');
+      var o120 = await F.envOpen(env120, k120);
+      ok(o120 && o120.n === 120, 'v75.87: the key opens it');
+      var p120 = await F.syncDecrypt(env120, 'a long passphrase 120');
+      ok(p120 && p120.n === 120, 'v75.87: the passphrase opens it too (another device derives the same key)');
+      var bad120 = await F.syncDecrypt(env120, 'not the passphrase').then(function () { return false; }, function () { return true; });
+      ok(bad120, 'v75.87: a wrong passphrase does not open it');
+      await F.addOwedPerson('Dup120');
+      var pd120 = F.getOwed().people[F.getOwed().people.length - 1];
+      pd120.entries.push({ id: 'oe120a', cid: 'c120', d: F.todayISO(), dir: 'ipf', amt: 50, cst: 'ok', created: '2026-12-01T00:00:00.000Z' });
+      pd120.entries.push({ id: 'oe120b', cid: 'c120', d: F.todayISO(), dir: 'ipf', amt: 50, created: '2026-12-01T01:00:00.000Z' });
+      var g120 = F.owedDupGroups().filter(function (g) { return g.p.id === pd120.id; });
+      ok(g120.length === 1 && g120[0].keep.id === 'oe120a' && g120[0].extra.length === 1 && g120[0].extra[0].id === 'oe120b', 'v75.87: the duplicate check finds one friend entry filed twice and keeps the agreed copy');
+      pd120.entries = pd120.entries.filter(function (e) { return e.cid !== 'c120'; });
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

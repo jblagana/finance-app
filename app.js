@@ -8119,7 +8119,37 @@
         return env;
       });
   }
+  // v75.87 (sync review #8, boss: 'do all'): the cloud passphrase sat in localStorage as plain text. A v3 envelope is
+  // sealed with a key derived ONCE per passphrase (PBKDF2-SHA256, 310k rounds, a salt 'ks' that rides the envelope so
+  // every device derives the same key); this device keeps only that key - a non-extractable CryptoKey in IndexedDB,
+  // which the page can use but not read back - and never the passphrase. Changing the passphrase = a new ks.
+  var CLOUD_KDF_ITER = 310000;
+  function cloudKeyDerive(passphrase, ksB64) {
+    if (!window.crypto || !window.crypto.subtle) return Promise.reject(new Error('no WebCrypto'));
+    return window.crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey'])
+      .then(function (km) {
+        return window.crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(ksB64), iterations: CLOUD_KDF_ITER, hash: 'SHA-256' },
+          km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      });
+  }
+  function envSeal(obj, kinfo) {
+    var payload = new TextEncoder().encode(JSON.stringify(obj));
+    var iv = window.crypto.getRandomValues(new Uint8Array(12)), zipped = false;
+    return syncZip(payload).then(function (z) { zipped = true; return new Uint8Array(z); }, function () { return payload; })
+      .then(function (body) { return window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, kinfo.k, body); })
+      .then(function (ct) {
+        var env = { v: 3, ks: kinfo.ks, iv: b64(iv), data: b64(ct) };
+        if (zipped) env.z = 'gzip';
+        return env;
+      });
+  }
+  function envOpen(env, key) {
+    return window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(unb64(env.iv)) }, key, unb64(env.data))
+      .then(function (pt) { return env.z === 'gzip' ? syncZip(pt, true) : pt; })
+      .then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
+  }
   function syncDecrypt(env, passphrase) {
+    if (env && env.v === 3) return cloudKeyDerive(passphrase, env.ks).then(function (key) { return envOpen(env, key); }); // v75.87
     var salt = new Uint8Array(unb64(env.salt));
     var iv = new Uint8Array(unb64(env.iv));
     return syncDeriveKey(passphrase, salt.buffer)
@@ -14886,6 +14916,56 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   var CLOUD_SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var cloudFb = null, cloudUnsub = null, cloudEnv = '', cloudUser = null, cloudBusy = false, cloudTimer = null, cloudSig = '', cloudReady = null;
   var cloudPullPending = false;
+  // v75.87: the key this device keeps ({ uid, ks, k }), a passphrase typed just now (memory only, until the next good
+  // sync turns it into the key), and an epoch that tells a running sync the lock changed under it
+  var cloudKeyMem = null, cloudKeyLoaded = false, cloudPassMem = '', cloudKeyEpoch = 0;
+  function cloudKeyLoad() {
+    if (cloudKeyLoaded) return Promise.resolve(cloudKeyMem);
+    return idbAll(STORE_META).then(function (rows) {
+      var r = (rows || []).filter(function (x) { return x && x.key === 'cloudKey'; })[0];
+      cloudKeyMem = (r && r.value && r.value.k && r.value.ks) ? r.value : null;
+      cloudKeyLoaded = true;
+      return cloudKeyMem;
+    })['catch'](function () { cloudKeyLoaded = true; return null; });
+  }
+  function cloudKeyStore(kinfo) {
+    cloudKeyMem = kinfo; cloudKeyLoaded = true;
+    return idbPut(STORE_META, { key: 'cloudKey', value: kinfo })['catch'](function () {});
+  }
+  function cloudKeyForget() {
+    cloudKeyMem = null; cloudKeyLoaded = true; cloudPassMem = ''; cloudKeyEpoch++;
+    return idbDel(STORE_META, 'cloudKey')['catch'](function () {});
+  }
+  function cloudCanSync() { return !!(cloudKeyMem || cloudPassMem || cloudRead().pass); }
+  function cloudNewKs() { return b64(window.crypto.getRandomValues(new Uint8Array(16))); }
+  // open the cloud copy with what this device has: its key (same ks), else a passphrase (typed, or the old stored one)
+  function cloudUnlock(env, uid) {
+    var kinfo = (cloudKeyMem && cloudKeyMem.uid === uid) ? cloudKeyMem : null;
+    var pass = cloudPassMem || cloudRead().pass || '';
+    if (!env) { // nothing in the cloud yet: this device's key, or a new one from the passphrase
+      if (kinfo) return Promise.resolve({ remote: null, kinfo: kinfo, fresh: false });
+      if (!pass) return Promise.reject(new Error('set a passphrase first'));
+      if (pass.length < 10 && cloudPassMem) return Promise.reject(new Error('use at least 10 characters for a new passphrase'));
+      var ks0 = cloudNewKs();
+      return cloudKeyDerive(pass, ks0).then(function (k) { return { remote: null, kinfo: { uid: uid, ks: ks0, k: k }, fresh: true }; });
+    }
+    if (env.v === 3) {
+      if (kinfo && kinfo.ks === env.ks) {
+        return envOpen(env, kinfo.k).then(function (remote) { return { remote: remote, kinfo: kinfo, fresh: false }; },
+          function () { throw new Error('this device\u2019s key no longer opens the cloud copy - enter the passphrase below'); });
+      }
+      if (!pass) return Promise.reject(new Error('the passphrase was changed on another device - enter it below'));
+      return cloudKeyDerive(pass, env.ks).then(function (k) {
+        return envOpen(env, k).then(function (remote) { return { remote: remote, kinfo: { uid: uid, ks: env.ks, k: k }, fresh: true }; });
+      }).then(null, function (e) { throw (e && /passphrase|device/.test(e.message || '')) ? e : new Error('wrong passphrase for this account (nothing was changed)'); });
+    }
+    // an older envelope (v1 / v2): only a passphrase opens it; the next push re-seals it as v3 under a new ks
+    if (!pass) return Promise.reject(new Error('another device is on an older Fin.AI - update it, then tap Sync now'));
+    return syncDecrypt(env, pass).then(function (remote) {
+      var ks1 = cloudNewKs();
+      return cloudKeyDerive(pass, ks1).then(function (k) { return { remote: remote, kinfo: { uid: uid, ks: ks1, k: k }, fresh: true }; });
+    }, function () { throw new Error('wrong passphrase for this account (nothing was changed)'); });
+  }
   function cloudRead() { try { return JSON.parse(localStorage.getItem(CLOUD_LS) || 'null') || {}; } catch (e) { return {}; } }
   function cloudWrite(patch) {
     var c = cloudRead(); Object.keys(patch).forEach(function (k) { if (patch[k] == null) delete c[k]; else c[k] = patch[k]; });
@@ -14943,7 +15023,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var env = snap.data().env;
       if (!env || env === cloudEnv) return; // nothing new (or it is the copy we just pushed)
       cloudEnv = env;
-      if (cloudRead().pass) cloudSoon(600); // pulls + merges; nothing is pushed back when the merge equals the cloud copy
+      if (cloudCanSync()) cloudSoon(600); // pulls + merges; nothing is pushed back when the merge equals the cloud copy
     }, function () {});
   }
   function cloudPaint() {
@@ -15102,19 +15182,22 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // v75.84: a paused review no longer stops the sync - it only keeps the review from opening by itself
     var autoHold = !!(pauseKey && localStorage.getItem(pauseKey) && manual !== true);
     if (cloudBusy) { cloudPullPending = true; return Promise.resolve(); }
-    var pass = cloudRead().pass || '';
     if (!cloudUser) return Promise.resolve();
-    if (!pass) { cloudNote('Set a passphrase first — it locks your data before it leaves this phone.', true); return Promise.resolve(); }
+    if (!cloudKeyLoaded) return cloudKeyLoad().then(function () { return cloudSyncReviewed(manual); }); // v75.87
+    if (!cloudCanSync()) { cloudNote('Set a passphrase first — it locks your data before it leaves this phone.', true); return Promise.resolve(); }
     if (!window.crypto || !crypto.subtle) { cloudNote('Encryption needs a secure context (https).', true); return Promise.resolve(); }
     cloudBusy = true; cloudPullPending = false; cloudNote('Syncing…');
     var uid = cloudUser.uid, pulled = null, sentSig = null, readEnvelope = null;
     var ref = cloudFb.db.collection('finai').doc(uid);
     var paused = false, resolved = null, held = null, heldN = 0;
-    function sameAccount() { return cloudUser && cloudUser.uid === uid && cloudRead().pass === pass; }
+    var epoch = cloudKeyEpoch, unlocked = null; // v75.87
+    function sameAccount() { return cloudUser && cloudUser.uid === uid && cloudKeyEpoch === epoch; }
     return ref.get().then(function (snap) {
-      if (!snap.exists || !snap.data().env) return null;
-      readEnvelope = snap.data().env;
-      return syncDecrypt(JSON.parse(readEnvelope), pass).then(null, function () { throw new Error('wrong passphrase for this account (nothing was changed)'); });
+      if (snap.exists && snap.data().env) readEnvelope = snap.data().env;
+      return cloudUnlock(readEnvelope ? JSON.parse(readEnvelope) : null, uid);
+    }).then(function (u) {
+      unlocked = u;
+      return u.remote;
     }).then(function (remote) {
       if (!sameAccount()) return;
       pulled = remote;
@@ -15155,7 +15238,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var objSig = JSON.stringify([obj.base, obj.txns, obj.plans, obj.owed, obj.moneyLog, obj.paymentQRs]);
       var same = pulled && JSON.stringify([pulled.base, pulled.txns, pulled.plans, pulled.owed, pulled.moneyLog, pulled.paymentQRs || { revision: 0, codes: [] }]) === objSig;
       if (same) return;
-      return syncEncrypt(obj, pass).then(function (env) {
+      return envSeal(obj, unlocked.kinfo).then(function (env) { // v75.87: the stored key, never the passphrase
         if (!sameAccount()) return;
         var encrypted = JSON.stringify(env);
         // v75.84: say it plainly before the rules refuse it with a permissions error
@@ -15175,6 +15258,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     }).then(function () {
       if (!sameAccount() || sentSig === null) return;
       cloudSig = sentSig; cloudWrite({ last: Date.now() }); cloudPaint();
+      // v75.87: the lock that worked is kept as the key; the passphrase (typed or the old stored copy) is dropped
+      if (unlocked && unlocked.fresh) cloudKeyStore(unlocked.kinfo);
+      if (unlocked) { cloudPassMem = ''; if (cloudRead().pass) cloudWrite({ pass: null }); }
       if (!held) owedBaseSave(uid, state.owed); // v75.84: the shared starting point for the next review
       syncBase3Save(uid); // v75.85: and for the plans' piece-by-piece merge
       if (cloudSigNow() !== sentSig || cloudPullPending) {
@@ -15190,6 +15276,80 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       cloudBusy = false;
       if (cloudPullPending || (sameAccount() && sentSig !== null && cloudSigNow() !== sentSig)) cloudSoon(600);
     });
+  }
+  // v75.87: change the passphrase - the current one must open the cloud copy; the book is merged, re-sealed under a
+  // new ks and written only if nobody else wrote meanwhile. Other devices then ask for the new passphrase.
+  function cloudChangePass(cur, nw) {
+    if (!cloudUser || !cloudFb) { cloudNote('Sign in first.', true); return Promise.resolve(false); }
+    if (nw.length < 10) { cloudNote('Use at least 10 characters for the new passphrase.', true); return Promise.resolve(false); }
+    if (nw === cur) { cloudNote('The new passphrase is the same as the current one.', true); return Promise.resolve(false); }
+    if (cloudBusy) { cloudNote('A sync is running - try again in a moment.', true); return Promise.resolve(false); }
+    cloudBusy = true; cloudNote('Changing the passphrase…');
+    var uid = cloudUser.uid, ref = cloudFb.db.collection('finai').doc(uid), readEnv = null, kinfo = null;
+    return ref.get({ source: 'server' }).then(function (snap) {
+      readEnv = snap.exists ? (snap.data().env || null) : null;
+      if (!readEnv) return null;
+      return syncDecrypt(JSON.parse(readEnv), cur).then(null, function () { throw new Error('the current passphrase does not open the cloud copy'); });
+    }).then(function (remote) {
+      return remote ? applySyncBook(remote, null, { base3: syncBase3Read(uid) }) : null;
+    }).then(function () {
+      var ks = cloudNewKs();
+      return cloudKeyDerive(nw, ks).then(function (k) { kinfo = { uid: uid, ks: ks, k: k }; return envSeal(syncBuildObj(), kinfo); });
+    }).then(function (env) {
+      var encrypted = JSON.stringify(env), wrote = false;
+      return cloudFb.db.runTransaction(function (tx) {
+        return tx.get(ref).then(function (current) {
+          if ((current.exists ? current.data().env || null : null) !== readEnv) return;
+          tx.set(ref, { env: encrypted, at: window.firebase.firestore.FieldValue.serverTimestamp() }); wrote = true;
+        });
+      }).then(function () {
+        if (!wrote) throw new Error('another device synced at the same moment - try again');
+        cloudKeyEpoch++; cloudPassMem = ''; if (cloudRead().pass) cloudWrite({ pass: null });
+        cloudSig = cloudSigNow(); cloudEnv = encrypted;
+        return cloudKeyStore(kinfo).then(function () {
+          cloudNote('Passphrase changed. Enter the new one on your other devices (they will ask).');
+          return true;
+        });
+      });
+    })['catch'](function (e) { cloudNote('Could not change it: ' + (e && e.message ? e.message : e), true); return false; })
+      ['finally'](function () { cloudBusy = false; });
+  }
+  // v75.87 (sync review: old duplicates): one friend entry filed twice before v75.84 (two of your devices confirmed
+  // it) shows as two entries with the same friend id. The check lists them; nothing goes until you confirm. The copy
+  // kept is the agreed one (cst ok), else the newest; the extras go without telling the friend (their entry is the
+  // same one the kept copy points to).
+  function owedDupGroups() {
+    var out = [];
+    ((state.owed && state.owed.people) || []).forEach(function (p) {
+      var by = {};
+      (p.entries || []).forEach(function (e) { if (e && e.cid) (by[e.cid] = by[e.cid] || []).push(e); });
+      Object.keys(by).forEach(function (cid) {
+        var g = by[cid]; if (g.length < 2) return;
+        var keep = g.slice().sort(function (a, b) {
+          var ao = a.cst === 'ok' ? 1 : 0, bo = b.cst === 'ok' ? 1 : 0;
+          if (ao !== bo) return bo - ao;
+          return recStamp(a) < recStamp(b) ? 1 : -1;
+        })[0];
+        out.push({ p: p, keep: keep, extra: g.filter(function (e) { return e !== keep; }) });
+      });
+    });
+    return out;
+  }
+  function owedDupShow() {
+    var box = byId('owedDupList'); if (!box) return;
+    var groups = owedDupGroups(), n = 0;
+    groups.forEach(function (g) { n += g.extra.length; });
+    if (!n) { box.innerHTML = '<p class="note" style="margin:6px 0 0">No duplicate Owed entries.</p>'; return; }
+    box.innerHTML = '<ul style="margin:6px 0;padding-left:18px">' + groups.map(function (g) {
+      var e = g.keep;
+      return '<li>' + esc(g.p.name) + ' · ' + esc(e.d || '') + ' · ' + esc(money(e.amt)) + (e.note ? ' · ' + esc(e.note) : '') + ' <b>×' + (g.extra.length + 1) + '</b></li>';
+    }).join('') + '</ul><button type="button" class="act ghost" id="owedDupFix">Remove ' + n + ' extra ' + (n === 1 ? 'copy' : 'copies') + '</button>';
+    byId('owedDupFix').onclick = function () {
+      confirmAsk('Remove ' + n + ' extra ' + (n === 1 ? 'copy' : 'copies') + ' (and their Ledger rows)? One of each stays, and your friends are not told.', 'Remove', function () {
+        owedDupGroups().forEach(function (g) { g.extra.forEach(function (e) { delOwedEntry(g.p.id, e.id, { conn: true }); }); });
+        box.innerHTML = '<p class="note" style="margin:6px 0 0">Removed ' + n + ' extra ' + (n === 1 ? 'copy' : 'copies') + '.</p>';
+      });
+    };
   }
   function cloudSoon(ms) {
     if (!cloudUser) return;
@@ -15216,10 +15376,17 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     };
     var bi = byId('cloudInBtn'); if (bi) bi.onclick = function () { cloudWrite({ on: 1 }); cloudSignIn(); };
     var bp = byId('cloudSavePass'); if (bp) bp.onclick = function () {
+      // v75.87: held in memory only; the next good sync turns it into this device's key (a new cloud copy needs 10+)
       var v = (byId('cloudPass') || {}).value || ''; if (v.length < 6) { cloudNote('Use at least 6 characters.', true); return; }
-      cloudWrite({ pass: v }); byId('cloudPass').value = ''; cloudNote('Passphrase saved on this phone. Use the same one on every device.'); cloudSync();
+      cloudPassMem = v; cloudKeyEpoch++; byId('cloudPass').value = ''; cloudNote('Unlocking…'); cloudSyncReviewed(true);
     };
     var bn = byId('cloudNow'); if (bn) bn.onclick = function () { cloudSyncReviewed(true); };
+    var bc = byId('cloudChangePass'); if (bc) bc.onclick = function () { // v75.87
+      var cur = (byId('cloudPassOld') || {}).value || '', nw = (byId('cloudPassNew') || {}).value || '';
+      cloudChangePass(cur, nw).then(function (ok) { if (ok) { byId('cloudPassOld').value = ''; byId('cloudPassNew').value = ''; } });
+    };
+    var bd = byId('owedDupCheck'); if (bd) bd.onclick = owedDupShow; // v75.87
+    cloudKeyLoad(); // v75.87
     ['device','cloud'].forEach(function (side) {
       var btn = byId('owedBackup-' + side);
       if (btn) btn.onclick = function () {
@@ -15233,7 +15400,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       };
     });
     var bo = byId('cloudOutBtn'); if (bo) bo.onclick = function () {
-      cloudWrite({ on: null, pass: null, last: null }); cloudSig = '';
+      cloudWrite({ on: null, pass: null, last: null }); cloudSig = ''; cloudKeyForget(); // v75.87: the key goes too
       if (cloudFb) cloudFb.auth.signOut(); cloudUser = null; cloudEnv = ''; cloudWatch(); cloudPaint(); cloudNote('Signed out. Your data stays on this phone.');
     };
   }
@@ -15364,12 +15531,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.86, live: new Date(2026, 11, 1, 16, 1) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.87, live: new Date(2026, 11, 1, 16, 9) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.87': ['Cloud sync: your passphrase is no longer stored on the device - only a locked key made from it. Update every device; each one asks once if it needs the passphrase.', 'Cloud sync: Settings \u2192 Cloud can change the passphrase (10+ characters); your other devices will ask for the new one.', 'Settings \u2192 Cloud: Duplicate Owed entries checks for a friend\u2019s entry filed twice and removes the extra only when you confirm.'],
     '75.86': ['Cloud sync: something you delete on one device stays deleted on the others, even if an older copy (a device that was offline, an old gist) still has it. An Undo still brings it back everywhere.'],
     '75.85': ['Cloud sync: a pot top-up, a skipped date or a plan edit made on two devices now merge piece by piece instead of the newer copy replacing the whole plan.', 'Cloud sync: edit times no longer depend on each device\u2019s clock being right.'],
     '75.84': ['Cloud sync: the Owed review only asks about an entry changed on BOTH devices; anything changed on one device merges by itself, and \u201cDecide later\u201d keeps the rest of your book syncing.', 'Cloud sync: the copy in your account is compressed, so it stays well under the size limit. Update the app on every device.', 'A friend\u2019s entry confirmed on two of your devices is one entry (and one Ledger row) after they sync.', 'GitHub gist: Push is retired; Pull can still merge an old gist in once.'],
@@ -17370,6 +17538,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     syncMerge: syncMerge, // v73.3: the merge rule (pure — the smoke drives it)
     syncNow: syncNow, syncClockSeen: syncClockSeen, // v75.85: the never-backwards clock
     syncTombRead: syncTombRead, syncTombRemove: syncTombRemove, // v75.86: delete / Undo events
+    cloudKeyDerive: cloudKeyDerive, envSeal: envSeal, envOpen: envOpen, owedDupGroups: owedDupGroups, // v75.87
     migrateCardFundedPayoffs: migrateCardFundedPayoffs, cardEffectOf: cardEffectOf, ADJ_MODEL_V: ADJ_MODEL_V, // v74.18 (smoke)
     budgetCredit: budgetCredit, // v74.16: the budget-already-spent credit (smoke)
     countTxnAnyway: countTxnAnyway, absorbedDateOf: absorbedDateOf, txnAlreadyAbsorbed: txnAlreadyAbsorbed, // v74.15: record-only entries (smoke)

@@ -1,3 +1,9 @@
+## 2026-12-01 - "do all" (sync review #8 passphrase + old duplicates; then the Wallet merge)
+Status: **done** - v75.87 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] #8 the cloud copy is a v3 envelope: AES-GCM with a key derived once per passphrase (PBKDF2-SHA256 310k, salt ks in the envelope). The device keeps only that key (non-extractable CryptoKey, IndexedDB meta 'cloudKey'); the old stored passphrase (fin.cloud.v1 pass) is dropped after the first good sync; a typed passphrase lives in memory until it unlocks. v1/v2 copies still open with the passphrase and are re-sealed as v3.
+- [x] Change passphrase (Settings -> Cloud): the current one must open the cloud copy; merge, re-seal under a new ks, write only if nobody wrote meanwhile; other devices ask for the new one. A NEW cloud copy / a new passphrase needs 10+ characters (an existing shorter one still unlocks).
+- [x] Old duplicates: Settings -> Cloud -> Duplicate Owed entries lists one friend entry filed twice (same cid) and removes the extras only on confirm (keeps cst ok, else the newest; the friend is not told). None in the Nov 30 export.
+- Smoke PART 120 (+ the cloud test checks v3); check_site v75.87.
 ## 2026-12-01 - "Do #5 deletions" (sync review #5)
 Status: **done** - v75.86 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] Delete and Undo are both events in fin.sync.tomb.v1 ({k, id, at} / {.., live: 1}); kept by age (365 days, cap 5000) instead of the last 500.

@@ -2658,16 +2658,28 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
       </div>
       <div style="margin-top:10px"><button class="act" id="cloudInBtn" type="button">Continue with Google</button></div>
       <div id="cloudOnBox">
-        <label class="fl" for="cloudPass">Passphrase <span style="font-weight:400">(same on every device; kept on this phone so sync can run by itself)</span></label>
+        <label class="fl" for="cloudPass">Passphrase <span style="font-weight:400">(same on every device; this phone keeps a locked key made from it, never the passphrase itself)</span></label>
         <input type="password" id="cloudPass" placeholder="the lock for the data" autocomplete="off" spellcheck="false">
         <div class="row" style="margin-top:14px">
           <div><button class="act ghost" id="cloudSavePass" type="button">Save passphrase</button></div>
           <div><button class="act" id="cloudNow" type="button">Sync now</button></div>
         </div>
+        <details><summary>Change passphrase</summary>
+          <label class="fl" for="cloudPassOld">Current passphrase</label>
+          <input type="password" id="cloudPassOld" autocomplete="off" spellcheck="false">
+          <label class="fl" for="cloudPassNew">New passphrase <span style="font-weight:400">(10 or more characters)</span></label>
+          <input type="password" id="cloudPassNew" autocomplete="off" spellcheck="false">
+          <div style="margin-top:10px"><button class="act ghost" id="cloudChangePass" type="button">Change passphrase</button></div>
+        </details>
         <details><summary>Owed review backups</summary><button type="button" id="owedBackup-device">Download previous device copy</button> <button type="button" id="owedBackup-cloud">Download previous cloud copy</button></details>
         <div style="margin-top:12px"><button class="act ghost" id="cloudOutBtn" type="button">Sign out</button></div>
       </div>
       <p id="cloudNote" class="note" style="margin:10px 4px 0" aria-live="polite"></p>
+      <details style="margin-top:12px"><summary>Duplicate Owed entries</summary>
+        <p class="note" style="margin:6px 0 0">A friend’s entry confirmed on two devices before v75.84 can show twice. Check lists them; nothing is removed until you confirm.</p>
+        <div style="margin-top:8px"><button class="act ghost" id="owedDupCheck" type="button">Check</button></div>
+        <div id="owedDupList"></div>
+      </details>
     </div>
 
     <!-- ===== page: Sync ===== -->

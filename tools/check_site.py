@@ -2754,6 +2754,14 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.87 (sync review #8 + old duplicates, boss: 'do all'): the cloud copy is a v3 envelope sealed with a key derived once per passphrase (310k PBKDF2, ks salt in the envelope) and kept as a non-extractable CryptoKey in IndexedDB - the passphrase is no longer stored (the old stored copy is dropped after the first good sync); Change passphrase re-seals under a new ks; a new cloud copy needs 10+ characters; Settings checks for one friend entry filed twice and removes the extras only on confirm",
+          "var CLOUD_KDF_ITER = 310000;" in js and "function envSeal(obj, kinfo)" in js and "function cloudUnlock(env, uid)" in js
+          and "if (env && env.v === 3) return cloudKeyDerive(passphrase, env.ks)" in js
+          and "if (unlocked) { cloudPassMem = ''; if (cloudRead().pass) cloudWrite({ pass: null }); }" in js
+          and "function cloudChangePass(cur, nw)" in js and 'id="cloudChangePass"' in html
+          and "function owedDupGroups()" in js and 'id="owedDupCheck"' in html
+          and "cloudWrite({ pass: v })" not in js
+          and "'75.87': [" in js and "PART 120: v75.87" in smoke)
     check("v75.86 (sync review #5, boss: 'Do #5 deletions'): delete and Undo are events ({k,id,at[,live]}) kept a year (cap 5000); every push carries them (tombs) and every pull absorbs them (newest event wins), so a deletion is forwarded and an older copy cannot bring the row back; an import / restore turns a delete into a live event",
           "var TOMB_CAP = 5000, TOMB_DAYS = 365;" in js and "function syncTombAbsorb(remote)" in js
           and "function syncTombReviveLocal()" in js and "tombs: syncTombRead()," in js
