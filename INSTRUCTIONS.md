@@ -1,3 +1,9 @@
+## 2026-12-01 - "Do #5 deletions" (sync review #5)
+Status: **done** - v75.86 pushed to https://github.com/jblagana/finance-app.git (main).
+- [x] Delete and Undo are both events in fin.sync.tomb.v1 ({k, id, at} / {.., live: 1}); kept by age (365 days, cap 5000) instead of the last 500.
+- [x] Every push carries the events (tombs); every pull absorbs them first (syncTombAbsorb: newest event per record; an old app's id-only removed* lists count as untimed deletes), then the merge drops what is deleted. A newer Undo on this device beats an older delete from the other.
+- [x] An import (and rows from before this version) turn a delete event into a live one when the record is in the book (syncTombReviveLocal), so they are not dropped by the next sync.
+- Smoke PART 119; check_site v75.86.
 ## 2026-12-01 - "yes" (sync review #4 plans + #7 clock)
 Status: **done** - v75.85 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] #7 syncNow(): a hybrid clock for touchRec / base.edited / saveOwed - never backwards, never behind a stamp seen from another device (applySyncBook feeds syncClockSeen), stamps over 7 days ahead ignored.

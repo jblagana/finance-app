@@ -4945,6 +4945,32 @@ waitReady().then(async function (F) {
       ok(F.syncNow() < far118, 'v75.85: a stamp a month in the future is ignored');
       var s1 = F.syncNow(), s2 = F.syncNow();
       ok(s2 > s1, 'v75.85: two stamps in the same millisecond still go forward');
+      // ============ PART 119: v75.86 - deletions sync as events and stop coming back ============
+      console.log('\n== PART 119: v75.86 - delete / Undo events ==');
+      var ls119 = {}, gi119 = global.localStorage.getItem, si119 = global.localStorage.setItem;
+      global.localStorage.getItem = function (k) { return Object.prototype.hasOwnProperty.call(ls119, k) ? ls119[k] : null; };
+      global.localStorage.setItem = function (k, v) { ls119[k] = String(v); };
+      var x119 = await F.addTxn({ date: F.todayISO(), account: 'Cash', kind: 'cash_out', amount: 11.9, note: 'Del119' }, { quiet: true });
+      var row119 = JSON.parse(JSON.stringify(st.txns.filter(function (t) { return t.id === x119; })[0]));
+      await F.deleteTxn(x119); await sleep(40);
+      await window.testSync.applyRemote({ txns: [row119], plans: [], owed: { people: [] }, moneyLog: [] }); await sleep(40);
+      ok(!st.txns.some(function (t) { return t.id === x119; }), 'v75.86: an old copy that still holds a deleted row does not bring it back');
+      // the other device's delete event is taken in and forwarded
+      var y119 = await F.addTxn({ date: F.todayISO(), account: 'Cash', kind: 'cash_out', amount: 12.9, note: 'Fwd119' }, { quiet: true });
+      await window.testSync.applyRemote({ txns: [], plans: [], owed: { people: [] }, moneyLog: [], tombs: [{ k: 't', id: y119, at: F.syncNow() }] }); await sleep(40);
+      ok(!st.txns.some(function (t) { return t.id === y119; }), 'v75.86: a delete made on the other device removes the row here');
+      ok(F.syncTombRead().some(function (e) { return e.k === 't' && e.id === y119 && !e.live; }), 'v75.86: and this device keeps that delete to pass it on');
+      // an Undo here beats an older delete there
+      var z119 = await F.addTxn({ date: F.todayISO(), account: 'Cash', kind: 'cash_out', amount: 13.9, note: 'Undo119' }, { quiet: true });
+      var oldDel = new Date(Date.now() - 60000).toISOString();
+      F.syncTombRemove('t', z119);
+      await window.testSync.applyRemote({ txns: [], plans: [], owed: { people: [] }, moneyLog: [], removedTxn: [z119], tombs: [{ k: 't', id: z119, at: oldDel }] }); await sleep(40);
+      ok(st.txns.some(function (t) { return t.id === z119; }), 'v75.86: an Undo here (newer) beats the older delete from the other device');
+      // kept by age, not by count
+      await window.testSync.applyRemote({ txns: [], plans: [], owed: { people: [] }, moneyLog: [], tombs: [{ k: 't', id: 'old119', at: '2024-01-01T00:00:00.000Z' }] }); await sleep(20);
+      ok(!F.syncTombRead().some(function (e) { return e.id === 'old119'; }), 'v75.86: a delete older than a year is let go');
+      await F.deleteTxn(z119); await sleep(30);
+      global.localStorage.getItem = gi119; global.localStorage.setItem = si119;
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

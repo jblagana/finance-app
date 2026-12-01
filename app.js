@@ -8014,20 +8014,61 @@
   // side has are added; nothing is silently overwritten.
   var SYNC_KEY = 'fin.sync.v1'; // gist url + token (the passphrase is NEVER stored)
   var SYNC_TOMB_KEY = 'fin.sync.tomb.v1'; // recent deletions { id, at } — so a delete syncs
-  var TOMB_CAP = 500;
+  // v75.86 (sync review #5, boss: 'Do #5 deletions'): deletions came back. Each device kept only its own last 500
+  // deletions and a pull never took in the other device's, so the next push from that device dropped them from the
+  // cloud copy and any older copy (a device offline for weeks, an old gist) brought the rows back. Now:
+  //  - a deletion record is an EVENT { k, id, at } - and an Undo / restore is one too ({ ..., live: 1 }), not a
+  //    removal, so it can beat an older delete on the other device;
+  //  - the whole list rides every push (tombs) and every pull merges it in (newest event per record wins);
+  //  - it is kept by AGE (a year), capped at 5000 newest, instead of the last 500.
+  var TOMB_CAP = 5000, TOMB_DAYS = 365;
   function syncTombRead() {
     try { return JSON.parse(localStorage.getItem(SYNC_TOMB_KEY) || '[]') || []; } catch (e) { return []; }
   }
-  function syncTombAdd(kind, id) {
-    if (!id) return;
-    var t = syncTombRead().filter(function (x) { return !(x.k === kind && x.id === id); });
-    t.push({ k: kind, id: id, at: new Date().toISOString() });
-    try { localStorage.setItem(SYNC_TOMB_KEY, JSON.stringify(t.slice(-TOMB_CAP))); } catch (e) {}
+  function syncTombWrite(list) {
+    var cut = new Date(Date.now() - TOMB_DAYS * 864e5).toISOString();
+    var keep = (list || []).filter(function (x) { return x && x.k && x.id && (!x.at || String(x.at) >= cut); });
+    keep.sort(function (a, b) { return String(a.at || '') < String(b.at || '') ? -1 : 1; });
+    try { localStorage.setItem(SYNC_TOMB_KEY, JSON.stringify(keep.slice(-TOMB_CAP))); } catch (e) {}
   }
-  function syncTombRemove(kind, id) {
+  function syncTombSet(kind, id, live) {
     if (!id) return;
     var t = syncTombRead().filter(function (x) { return !(x.k === kind && x.id === id); });
-    try { localStorage.setItem(SYNC_TOMB_KEY, JSON.stringify(t)); } catch (e) {}
+    var ev = { k: kind, id: id, at: syncNow() };
+    if (live) ev.live = 1;
+    t.push(ev);
+    syncTombWrite(t);
+  }
+  function syncTombAdd(kind, id) { syncTombSet(kind, id, false); }
+  function syncTombRemove(kind, id) { syncTombSet(kind, id, true); } // v75.86: an Undo is an event that beats an older delete
+  // v75.86: newest event per record; a legacy id-only deletion (an old app's removed* list) has no time and loses to any event
+  function syncTombAbsorb(remote) {
+    if (!remote) return;
+    var by = {}, key = function (x) { return x.k + '|' + x.id; };
+    syncTombRead().forEach(function (x) { if (x && x.k && x.id) by[key(x)] = x; });
+    var take = function (x) {
+      if (!x || !x.k || !x.id || typeof x.id !== 'string') return;
+      var cur = by[key(x)];
+      if (!cur || String(x.at || '') > String(cur.at || '')) by[key(x)] = { k: x.k, id: x.id, at: String(x.at || ''), live: x.live ? 1 : undefined };
+    };
+    (Array.isArray(remote.tombs) ? remote.tombs : []).forEach(take);
+    [['t', remote.removedTxn], ['p', remote.removedPlan], ['o', remote.removedOwed]].forEach(function (pr) {
+      (pr[1] || []).forEach(function (id) { if (!by[pr[0] + '|' + id]) take({ k: pr[0], id: id, at: '' }); });
+    });
+    syncTombWrite(Object.keys(by).map(function (k) { var x = by[k]; if (!x.live) delete x.live; return x; }));
+  }
+  // v75.86: a record back in this book by a path that wrote no Undo event (an import, an import's Undo, rows from
+  // before this version) is alive here: its delete event turns into a live one, so the next sync keeps it
+  function syncTombReviveLocal() {
+    var live = { t: {}, p: {}, o: {} }, any = false;
+    (state.txns || []).forEach(function (t) { if (t) live.t[t.id] = true; });
+    (state.plans || []).forEach(function (p) { if (p) live.p[p.id] = true; });
+    ((state.owed && state.owed.people) || []).forEach(function (p) { if (p) live.o[p.id] = true; });
+    var list = syncTombRead().map(function (x) {
+      if (x && !x.live && live[x.k] && live[x.k][x.id]) { any = true; return { k: x.k, id: x.id, at: syncNow(), live: 1 }; }
+      return x;
+    });
+    if (any) syncTombWrite(list);
   }
   function b64(buf) {
     var bytes = new Uint8Array(buf), s = '';
@@ -14645,11 +14686,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // v74.06: this phone's deletions (tombstoned AND still absent — an Undo
   // brought a record back and cleared its tombstone) for push and pull alike.
   function syncLocalRemoved() {
-    var tombs = syncTombRead(), live = { t: {}, p: {}, o: {} };
-    state.txns.forEach(function (t) { live.t[t.id] = true; });
-    state.plans.forEach(function (p) { live.p[p.id] = true; });
-    (state.owed && state.owed.people || []).forEach(function (p) { live.o[p.id] = true; });
-    function ids(k) { return tombs.filter(function (x) { return x.k === k && !live[k][x.id]; }).map(function (x) { return x.id; }); }
+    // v75.86: every delete event that no newer Undo event beat (the events are per record; syncTombReviveLocal turns
+    // a delete into a live event when the record is back here by another path)
+    var tombs = syncTombRead();
+    function ids(k) { return tombs.filter(function (x) { return x && x.k === k && !x.live; }).map(function (x) { return x.id; }); }
     return { txn: ids('t'), plan: ids('p'), owed: ids('o') };
   }
   // v74.06: a pull changes txns, so the live overlay moves by the same rule
@@ -14677,6 +14717,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       base: state.base, txns: state.txns, plans: state.plans,
       owed: state.owed, moneyLog: state.moneyLog,
       removedTxn: rm.txn, removedPlan: rm.plan, removedOwed: rm.owed,
+      tombs: syncTombRead(), // v75.86: every delete / Undo event, so the other device forwards them too
       adj: state.adj, adjSig: state.adjSig || '' };
   }
   function syncApplyRemote(remote) { return applySyncBook(remote, null); }
@@ -14686,11 +14727,16 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         //  comparison per record, and it is what the smoke pins below.)
         // v74.06: this phone's own deletions ride the merge too, so a pull
         // can't re-add what was deleted here (it used to resurrect them).
+        // v75.86: the other device's delete / Undo events join this device's first; the merge then drops what the
+        // newest event says is deleted (the remote's own removed* lists are inside that, so a newer Undo here wins)
+        syncTombReviveLocal();
+        syncTombAbsorb(remote);
         var rmL = syncLocalRemoved();
         var local = { base: state.base, txns: state.txns, plans: state.plans,
           owed: state.owed, moneyLog: state.moneyLog,
           removedTxn: rmL.txn, removedPlan: rmL.plan, removedOwed: rmL.owed };
-        var merged = syncMerge(local, remote, opts && opts.base3);
+        var remoteM = Object.assign({}, remote || {}, { removedTxn: [], removedPlan: [], removedOwed: [] });
+        var merged = syncMerge(local, remoteM, opts && opts.base3);
         // v75.85: this device's clock moves past every stamp it now holds
         var seen = '';
         [merged.txns, merged.plans].forEach(function (list) { (list || []).forEach(function (x) { var s = recStamp(x); if (s > seen) seen = s; }); });
@@ -15256,6 +15302,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           if (hasSec('owed')) {
             state.owed = { people: sanitizeOwedPeople(data.owed), sort: owedImportSort(data.owedSort) };
           }
+          syncTombReviveLocal(); // v75.86: what the file brings back stays (a delete event elsewhere does not drop it)
           if (hasSec('log')) {
             var mlRows = sanitizeMoneyLogRows(data.moneyLog);
             state.moneyLog = mlRows;
@@ -15317,12 +15364,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.85, live: new Date(2026, 11, 1, 15, 46) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.86, live: new Date(2026, 11, 1, 16, 1) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.86': ['Cloud sync: something you delete on one device stays deleted on the others, even if an older copy (a device that was offline, an old gist) still has it. An Undo still brings it back everywhere.'],
     '75.85': ['Cloud sync: a pot top-up, a skipped date or a plan edit made on two devices now merge piece by piece instead of the newer copy replacing the whole plan.', 'Cloud sync: edit times no longer depend on each device\u2019s clock being right.'],
     '75.84': ['Cloud sync: the Owed review only asks about an entry changed on BOTH devices; anything changed on one device merges by itself, and \u201cDecide later\u201d keeps the rest of your book syncing.', 'Cloud sync: the copy in your account is compressed, so it stays well under the size limit. Update the app on every device.', 'A friend\u2019s entry confirmed on two of your devices is one entry (and one Ledger row) after they sync.', 'GitHub gist: Push is retired; Pull can still merge an old gist in once.'],
     '75.83': ['Owed: "Pay from a savings pot?" (under Account) lets I paid for them take the whole bill or only your share from a pot; when they pay you back, it goes back into that pot (you can change it). The pot\u2019s history shows both, and who still owes it.'],
@@ -17321,6 +17369,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     mlIsTpfLeg: mlIsTpfLeg, mlOwedIndex: mlOwedIndex, // v75.28 (smoke)
     syncMerge: syncMerge, // v73.3: the merge rule (pure — the smoke drives it)
     syncNow: syncNow, syncClockSeen: syncClockSeen, // v75.85: the never-backwards clock
+    syncTombRead: syncTombRead, syncTombRemove: syncTombRemove, // v75.86: delete / Undo events
     migrateCardFundedPayoffs: migrateCardFundedPayoffs, cardEffectOf: cardEffectOf, ADJ_MODEL_V: ADJ_MODEL_V, // v74.18 (smoke)
     budgetCredit: budgetCredit, // v74.16: the budget-already-spent credit (smoke)
     countTxnAnyway: countTxnAnyway, absorbedDateOf: absorbedDateOf, txnAlreadyAbsorbed: txnAlreadyAbsorbed, // v74.15: record-only entries (smoke)

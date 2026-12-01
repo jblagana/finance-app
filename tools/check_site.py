@@ -2754,6 +2754,12 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.86 (sync review #5, boss: 'Do #5 deletions'): delete and Undo are events ({k,id,at[,live]}) kept a year (cap 5000); every push carries them (tombs) and every pull absorbs them (newest event wins), so a deletion is forwarded and an older copy cannot bring the row back; an import / restore turns a delete into a live event",
+          "var TOMB_CAP = 5000, TOMB_DAYS = 365;" in js and "function syncTombAbsorb(remote)" in js
+          and "function syncTombReviveLocal()" in js and "tombs: syncTombRead()," in js
+          and "syncTombAbsorb(remote);" in js and "var remoteM = Object.assign({}, remote || {}, { removedTxn: [], removedPlan: [], removedOwed: [] });" in js
+          and "function syncTombRemove(kind, id) { syncTombSet(kind, id, true); }" in js
+          and "'75.86': [" in js and "PART 119: v75.86" in smoke)
     check("v75.85 (sync review #4 + #7, boss: 'yes'): plans merge field by field (potAdds / overrides key by key) against the copy both devices last agreed on (syncBase3Save per cloud account); every stamp comes from syncNow, a clock that never goes backwards or behind a stamp already seen (7-day cap)",
           "function merge3(l, r, b, rNewer)" in js and "var MERGE3_MAPS = { potAdds: 1, overrides: 1 };" in js
           and "function syncMerge(local, remote, base3)" in js and "return merge3(l, r, b, rNewer);" in js
