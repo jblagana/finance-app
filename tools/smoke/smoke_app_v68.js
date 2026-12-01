@@ -3060,7 +3060,7 @@ waitReady().then(async function (F) {
       // the notes that answer real questions are untouched
       ok(html40.indexOf('only your question leaves this phone') >= 0, 'v73.97: the remote-coach privacy note is untouched');
       ok(html40.indexOf('stored only on this device') >= 0, 'v73.97: the BYO-key privacy note is untouched');
-      ok(html40.indexOf('Gist sync is retired') >= 0, 'v73.97/v75.84: the Sync page note (now: the gist is pull-only) is there');
+      ok(html40.indexOf('the server only stores scrambled data') >= 0, 'v73.97/v75.89: the Cloud sync mechanics note is there (the gist page is gone)');
 
       // ============ PART 41: v73.98 - the salary-early headroom window ============
       // (boss: 'whenever a salary is logged ahead of the next cycle, the

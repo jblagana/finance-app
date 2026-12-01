@@ -5261,6 +5261,7 @@
     var b = state.base;
     if (!b || baseIsEmpty(b)) {
       el.innerHTML = 'Nothing set up yet. Add your accounts, salary, debts and budgets — or build them with the coach.';
+      renderSetNumRows(); // v75.89: the row reads 'Set up your numbers' (the note above is hidden now)
       return;
     }
     var nAcc = (b.accounts || []).length;
@@ -5280,13 +5281,14 @@
   // them is only shown for the empty state.
   // v74.44: Settings shows ONE card — All numbers, with Cash · Cards owe ·
   // Salary at a glance — that opens the All numbers overview (openNumFromSet).
+  var SET_WALLET_I = '<span class="set-i"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M16 13.5h.01"/></svg></span>'; // v75.89
   function renderSetNumRows() {
     var host = byId('setNumRows'), sumEl = byId('setBaseSum');
     if (!host) return;
     var b = state.base;
     var CHEV = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
     if (!b || baseIsEmpty(b)) {
-      host.innerHTML = '<button type="button" class="set-all" id="setNumAll"><span class="sa-top"><span class="sa-t">Set up your numbers</span>' + CHEV + '</span></button>';
+      host.innerHTML = '<button type="button" class="set-row" id="setNumAll">' + SET_WALLET_I + '<span class="k grow">Set up your numbers</span>' + CHEV + '</button>'; // v75.89
       var e0 = byId('setNumAll'); if (e0) e0.onclick = openNumFromSet;
       return;
     }
@@ -5299,6 +5301,11 @@
     var line0 = [aa.length + ' account' + (aa.length === 1 ? '' : 's'), nCard0 + ' card' + (nCard0 === 1 ? '' : 's'),
       nBud0 + ' categor' + (nBud0 === 1 ? 'y' : 'ies'), nPl0 + ' plan' + (nPl0 === 1 ? '' : 's') + ' in Committed'].join(' · ');
     var asof0 = String(fmtDate(b.as_of) || '').replace(/,? \d{4}$/, '');
+    // v75.89: one row - the full tiles live in All numbers itself
+    host.innerHTML = '<button type="button" class="set-row" id="setNumAll">' + SET_WALLET_I +
+      '<span class="k grow">Your numbers</span><span class="v">' + esc(aa.length + ' account' + (aa.length === 1 ? '' : 's')) + '</span>' + CHEV + '</button>';
+    var ea = byId('setNumAll'); if (ea) ea.onclick = openNumFromSet;
+    return;
     host.innerHTML = '<button type="button" class="set-all" id="setNumAll">' +
       '<span class="sa-top"><span class="sa-t">All numbers</span><span class="sa-asof" title="' + esc('Balances set as of ' + asof0) + '">live</span>' + CHEV + '</span>' + // v75.07: the tiles are LIVE since v74.51 — 'as of Oct 11' read as stale numbers
       '<span class="sa-tiles">' +
@@ -5336,13 +5343,11 @@
   function renderSetMeta() {
     var v = function (id) { var e = byId(id); return e ? String(e.value || '').trim() : ''; };
     var on = function (id) { var e = byId(id); return !!(e && e.checked); };
-    var wv = byId('setWorkerV'); if (wv) wv.textContent = (v('aiRemoteUrl') || v('aiByoKey')) ? 'set up' : 'not set';
+    var wv = byId('setWorkerV'); if (wv) wv.textContent = on('aiRemoteToggle') ? 'Online' : 'Rules only'; // v75.89
     var nb = ['bkBase', 'bkTxns', 'bkPlans', 'bkOwed', 'bkLog', 'bkChat'].filter(on).length;
-    var bv = byId('setBkV'); if (bv) bv.textContent = nb === 6 ? 'everything' : nb + ' of 6';
+    var bv = byId('setBkV'); if (bv) bv.textContent = nb === 6 ? '' : nb + ' of 6 parts'; // v75.89: shown only when not everything
     if (typeof cloudPaint === 'function') cloudPaint(); // v75.23
-    var sv = byId('setSyncV'); if (sv) sv.textContent = (v('syncUrl') && v('syncToken')) ? 'set up' : 'not set up';
-    var nv = byId('setNewsV');
-    if (nv) { var inf = shellNotesFor(SHELL_RELEASE.v); var n0 = inf && inf.notes[0] ? String(inf.notes[0]) : ''; nv.textContent = inf ? 'v' + inf.v + ' \u00b7 ' + (n0.length > 60 ? n0.slice(0, 58) + '\u2026' : n0) : ''; }
+    var nv = byId('setNewsV'); if (nv) { var inf = shellNotesFor(SHELL_RELEASE.v); nv.textContent = inf ? 'v' + inf.v : ''; } // v75.89: the version only
   }
   // ---- render ----
   // v73.42 (boss: 'in money tab, reorder to: projection then coming up,
@@ -8384,28 +8389,6 @@
       moneyLog: logDropGhosts(mergeLog(local.moneyLog, remote.moneyLog), mTxns) // v75.27: no ghost rows
     };
   }
-  // the goal's PACE, as a pure fn (the smoke drives it). The required
-  // ₱/month is (goal − funded) / months-left; the current rate is the fund's
-  // this-month plan. On pace when the rate covers the requirement; behind
-  // by the monthly shortfall. No deadline / already funded = no pace.
-  function goalPace(f, month) {
-    var goal = Number(f.goal) || 0, funded = Number(f.funded) || 0;
-    var dl = String(f.deadline || '').slice(0, 7);
-    if (goal <= 0 || funded >= goal || !/^\d{4}-\d{2}$/.test(dl) || !month) return { status: 'none' };
-    var pp = dl.split('-'), qq = String(month).split('-');
-    var monthsLeft = (Number(pp[0]) - Number(qq[0])) * 12 + (Number(pp[1]) - Number(qq[1]));
-    if (monthsLeft < 1) monthsLeft = 1;
-    var needed = r2((goal - funded) / monthsLeft);
-    var rate = Number(f.this_month) || 0;
-    if (rate >= needed - 0.004) return { status: 'on pace', needed: needed, rate: rate, monthsLeft: monthsLeft };
-    return { status: 'behind', needed: needed, rate: rate, monthsLeft: monthsLeft, shortfall: r2(needed - rate) };
-  }
-  // v73.42: ringSVG is GONE with renderSinking (the Sinking funds card was
-  // removed from the Money tab). goalPace stays — it's a pure export the
-  // smoke drives and the coach's goal math reads.
-  // v73.42: renderSinking is GONE (the Sinking funds card was removed from
-  // the Money tab). The sinking DATA is intact — the snapshot still builds
-  // it and the coach's goal rows (v73.3) still read it.
   // ---------- Phase 3: hero free-cash card + SVG cash sparkline ----------
   var heroVal = null;
   // ---------- v55: the Coach's note (Home Overview) ----------
@@ -14515,40 +14498,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       return out;
     });
   }
-  async function recoverOwedFile(file) {
-    try {
-      var data = JSON.parse(await file.text());
-      if (data.app !== 'finances-pwa' || !Array.isArray(data.owed)) throw new Error('Choose a Fin.AI backup containing Owed.');
-      var backup = sanitizeOwedPeople(data.owed.filter(function (p) { return p && p.id; }));
-      function findMissing() {
-        var deletedPeople = new Set(syncLocalRemoved().owed);
-        var missing = [];
-        backup.forEach(function (p) {
-          if (deletedPeople.has(p.id)) return;
-          var live = state.owed.people.find(function (x) { return x.id === p.id; });
-          var present = new Set((live && live.entries || []).map(function (e) { return e.id; }));
-          var entries = p.entries.filter(function (e) {
-            if (present.has(e.id) || (live && live.entryDeletes || {})[e.id]) return false;
-            present.add(e.id); return true;
-          });
-          if (entries.length) missing.push({person:p, live:live, entries:entries});
-        });
-        return missing;
-      }
-      var preview = findMissing();
-      if (!preview.length) { snack('No missing Owed entries in this backup.'); return; }
-      var details = preview.map(function (x) { return esc(x.person.name) + ': ' + x.entries.length; }).join('<br>');
-      confirmAsk('Add missing Owed entries from this backup?<br>' + details + '<br>Only choose a backup from your own account. Existing rows and Ledger balances are kept.', 'Recover entries', function () {
-        findMissing().forEach(function (x) {
-          var person = x.live;
-          if (!person) { person = {id:x.person.id, name:x.person.name, entries:[]}; state.owed.people.push(person); }
-          person.entries.push.apply(person.entries, x.entries);
-        });
-        saveOwed().then(function () { emitOwed(); cloudSoon(600); snack('Missing Owed entries recovered.'); })
-          .catch(function () { snack('Could not save recovered entries. Keep your backup.'); });
-      });
-    } catch (err) { snack('Could not read Owed entries. Choose a Fin.AI JSON backup.'); }
-  }
   function sanitizeMoneyLogRows(rows) {
     var out = [];
     (rows || []).forEach(function (e) {
@@ -14655,7 +14604,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (sel.plans) { obj.plans = plans; inc.push('plans'); }
       if (sel.owed) { obj.owed = state.owed.people; obj.owedSort = state.owed.sort || 'recent'; inc.push('owed'); }
       if (sel.log) {
-        obj.shadowLog = state.shadowLog || []; // v68 item 11: the rule-coverage evidence
         obj.moneyLog = state.moneyLog || []; // v73.91: the FULL ledger (the store is infinite — the v72.8 30-row truncation is gone)
         obj.adj = state.adj; obj.adjSig = state.adjSig || ''; // v72.8: the live overlay (exact numbers)
         inc.push('log');
@@ -14736,24 +14684,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // The gist API: GET /gists/:id returns { files: { <name>: { raw_url } } };
   // POST /gists (new) or POST /gists/:id (update) with { description, files }.
   // The file holds ONLY the encrypted envelope — GitHub never sees the data.
-  var SYNC_FILE = 'finances-sync.enc.json';
-  function syncReadCreds() {
-    try {
-      var c = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {};
-      return { url: String(c.url || ''), token: String(c.token || '') };
-    } catch (e) { return { url: '', token: '' }; }
-  }
-  function syncSetCreds(url, token) {
-    try { localStorage.setItem(SYNC_KEY, JSON.stringify({ url: url, token: token })); } catch (e) {}
-  }
-  function syncGistId(url) {
-    var m = String(url || '').match(/gist\.github\.com\/(?:[^/]+\/)?([A-Za-z0-9]+)/);
-    return m ? m[1] : null;
-  }
-  function syncNote(msg, bad) {
-    var el = byId('syncNote');
-    if (el) { el.textContent = msg; el.style.color = bad ? 'var(--bad)' : 'var(--mut)'; }
-  }
   // v74.06: this phone's deletions (tombstoned AND still absent — an Undo
   // brought a record back and cleared its tombstone) for push and pull alike.
   function syncLocalRemoved() {
@@ -14906,50 +14836,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           if (combined && combined.revision !== mine.revision) connSyncAll(true);
         });
   }
-  // v75.84 (boss: 'retire the gist push'): a push overwrote the whole gist with no merge, so a stale device wiped the
-  // other's new entries and deletions from it. Cloud sync (read, merge, then a checked write) replaces it; Pull stays
-  // so an old gist can be merged in once.
-  function syncPush() {
-    syncNote('Gist Push is retired - your book syncs through Cloud sync now. Pull still merges an old gist in.', true);
-  }
-  function syncPull() {
-    var url = (byId('syncUrl').value || '').trim();
-    var token = (byId('syncToken').value || '').trim();
-    var pass = byId('syncPass').value || '';
-    if (!url || !token || !pass) { syncNote('Fill the gist URL, token and passphrase first.', true); return; }
-    var gid = syncGistId(url);
-    if (!gid) { syncNote('That does not look like a gist URL (gist.github.com/…).', true); return; }
-    syncNote('Fetching…');
-    fetch('https://api.github.com/gists/' + gid, {
-      headers: { 'Authorization': 'token ' + token, 'Accept': 'application/vnd.github+json' }
-    }).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { throw new Error('GitHub ' + r.status + ': ' + t.slice(0, 140)); });
-      return r.json();
-    }).then(function (g) {
-      var f = g && g.files && g.files[SYNC_FILE];
-      if (!f) { throw new Error('no ' + SYNC_FILE + ' in that gist — push from this phone first'); }
-      var rawUrl = f.raw_url;
-      return fetch(rawUrl, { headers: { 'Authorization': 'token ' + token } })
-        .then(function (r) {
-          // v74.06: a failed raw fetch says so (it used to surface as a JSON parse error)
-          if (!r.ok) throw new Error('GitHub ' + r.status + ' fetching the sync file');
-          return r.json();
-        });
-    }).then(function (env) {
-      syncNote('Decrypting…');
-      // the decrypt stage is the only failure left after a successful fetch —
-      // WebCrypto's rejection is a generic "Operation error", so name it
-      return syncDecrypt(env, pass).then(null, function (e) {
-        throw new Error('could not decrypt — wrong passphrase?');
-      }).then(function (remote) {
-        return syncApplyRemote(remote).then(function () {
-          syncNote('Pulled + merged — ' + state.txns.length + ' entries, ' + state.plans.length + ' plans now on this phone. Newest record won every conflict; ties kept this phone.');
-        });
-      });
-    })['catch'](function (e) {
-      syncNote('Pull failed: ' + (e && e.message ? e.message : e), true);
-    });
-  }
   // ---------- v75.23: cloud account (Google sign-in + Firestore, same encrypted merge as the gist) ----------
   // The server only ever holds the AES-GCM envelope (key from your passphrase), under users' own uid; rules in cloud/firestore.rules.
   // v75.24: the project's web config (public by design - it only names the project; the Firestore rules + passphrase protect the data)
@@ -15068,13 +14954,24 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (cloudCanSync()) cloudSoon(600); // pulls + merges; nothing is pushed back when the merge equals the cloud copy
     }, function () {});
   }
+  // v75.89: '2 min ago' for the Cloud sync row
+  var cloudNeedPass = false;
+  function cloudAgo(t) {
+    var m = Math.round((Date.now() - Number(t)) / 60000);
+    if (!(m >= 1)) return 'just now';
+    if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60);
+    if (h < 24) return h + ' h ago';
+    return new Date(Number(t)).toLocaleDateString();
+  }
   function cloudPaint() {
     var cfg = cloudCfg(), c = cloudRead(), st = byId('cloudStatus'), v = byId('setCloudV');
     var on = !!cloudUser;
-    if (v) v.textContent = on ? 'signed in' : (cfg ? 'signed out' : 'not set up');
+    if (v) v.textContent = on ? (c.last ? cloudAgo(c.last) : 'signed in') : (cfg ? 'signed out' : 'not set up'); // v75.89
     if (st) st.textContent = on ? 'Signed in as ' + (cloudUser.email || cloudUser.displayName || 'your Google account') + (c.last ? ' · last synced ' + new Date(c.last).toLocaleString() : '') : (cfg ? 'Signed out.' : 'Not set up yet.');
     function show(id, yes) { var e = byId(id); if (e) e.style.display = yes ? '' : 'none'; }
     show('cloudCfgBox', !cfg); show('cloudInBtn', !!cfg && !on); show('cloudOnBox', on);
+    show('cloudPassBox', on && (cloudNeedPass || (cloudKeyLoaded && !cloudKeyMem && !cloudPassMem && !c.pass))); // v75.89: only when it is needed
   }
   function cloudSignIn() {
     cloudNote('Opening Google…');
@@ -15304,7 +15201,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       cloudSig = sentSig; cloudWrite({ last: Date.now() }); cloudPaint();
       // v75.87: the lock that worked is kept as the key; the passphrase (typed or the old stored copy) is dropped
       if (unlocked && unlocked.fresh) cloudKeyStore(unlocked.kinfo);
-      if (unlocked) { cloudPassMem = ''; if (cloudRead().pass) cloudWrite({ pass: null }); }
+      if (unlocked) { cloudPassMem = ''; cloudNeedPass = false; if (cloudRead().pass) cloudWrite({ pass: null }); }
       if (!held) owedBaseSave(uid, state.owed); // v75.84: the shared starting point for the next review
       syncBase3Save(uid); // v75.85: and for the plans' piece-by-piece merge
       if (cloudSigNow() !== sentSig || cloudPullPending) {
@@ -15316,6 +15213,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       }
     })['catch'](function (e) {
       if (sameAccount()) cloudNote('Sync failed: ' + (e && e.message ? e.message : e), true);
+      if (e && /passphrase|older Fin/.test(e.message || '')) { cloudNeedPass = /passphrase/.test(e.message || ''); cloudPaint(); } // v75.89: the box shows when a passphrase is what is missing
     })['finally'](function () {
       cloudBusy = false;
       if (cloudPullPending || (sameAccount() && sentSig !== null && cloudSigNow() !== sentSig)) cloudSoon(600);
@@ -15430,7 +15328,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       cloudChangePass(cur, nw).then(function (ok) { if (ok) { byId('cloudPassOld').value = ''; byId('cloudPassNew').value = ''; } });
     };
     var bd = byId('owedDupCheck'); if (bd) bd.onclick = owedDupShow; // v75.87
-    cloudKeyLoad(); // v75.87
+    cloudKeyLoad().then(cloudPaint); // v75.87; v75.89: the passphrase box knows whether a key is here
     ['device','cloud'].forEach(function (side) {
       var btn = byId('owedBackup-' + side);
       if (btn) btn.onclick = function () {
@@ -15575,12 +15473,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.88, live: new Date(2026, 11, 1, 16, 18) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.89, live: new Date(2026, 11, 1, 19, 52) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.89': ['Settings is simpler: one short list - Your numbers, Cloud sync, Coach, Backup and restore, then Theme, History, What\u2019s new, the tour and updates - each showing its current value.', 'The Coach switches live on the Coach page (Worker and your own key under Advanced); Back up, Restore and Export live on Backup and restore.', 'Gone: Recover missing Owed entries and the old GitHub gist page (Cloud sync covers both); the gist token saved on this phone is deleted.'],
     '75.88': ['Cloud sync: reconciling one account in the Wallet on your phone and another on your laptop no longer loses one of them - both corrections land after the devices sync.'],
     '75.87': ['Cloud sync: your passphrase is no longer stored on the device - only a locked key made from it. Update every device; each one asks once if it needs the passphrase.', 'Cloud sync: Settings \u2192 Cloud can change the passphrase (10+ characters); your other devices will ask for the new one.', 'Settings \u2192 Cloud: Duplicate Owed entries checks for a friend\u2019s entry filed twice and removes the extra only when you confirm.'],
     '75.86': ['Cloud sync: something you delete on one device stays deleted on the others, even if an older copy (a device that was offline, an old gist) still has it. An Undo still brings it back everywhere.'],
@@ -17363,18 +17262,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     idbPut(STORE_META, { key: MERCHANT_MAP_KEY, value: ov }).catch(function () {});
     renderBaseEditor();
   }
-  // v68 item 11: shadow mode — every chat message logs its answering path
-  // (rule intent / llm / fallback) + what was drafted; capped at 200 in a meta
-  // key and included in the JSON export — the rule-coverage evidence.
-  var SHADOW_KEY = 'shadowLog';
-  var SHADOW_CAP = 200;
-  function shadowLog(entry) {
-    if (!entry || !entry.path) return;
-    state.shadowLog = state.shadowLog || [];
-    state.shadowLog.push({ at: entry.at || Date.now(), t: String(entry.t || '').slice(0, 120), path: entry.path, a: String(entry.a || '').slice(0, 200) });
-    if (state.shadowLog.length > SHADOW_CAP) state.shadowLog = state.shadowLog.slice(-SHADOW_CAP);
-    idbPut(STORE_META, { key: SHADOW_KEY, value: state.shadowLog }).catch(function () {});
-  }
+  var SHADOW_KEY = 'shadowLog'; // v75.89: the v68 answering-path log is gone; old copies are deleted at boot
   // Add-sheet prefill: only when nothing is selected yet (Unsorted) and the
   // learned category is still one of the real budget options.
   function autoCatFromNote(noteEl) {
@@ -17574,7 +17462,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     hideSnack: hideSnack, // v73.50: the swipe-dismiss path (smoke drives it)
     planEditCtx: function () { return planEditCtx; }, // v73.47: the smoke checks the ✕ cleared the edit context
     renderMoneyLog: renderMoneyLog, // v73.45: the probe reads the ledger render (audit row)
-    goalPace: goalPace, // v73.3: the goal pace (pure — the smoke drives it)
     syncEncrypt: syncEncrypt, // v73.3: the envelope (the smoke round-trips it)
     syncDecrypt: syncDecrypt, // v73.3: decrypt the envelope (the smoke round-trips it)
     logDropGhosts: logDropGhosts, // v75.27 (smoke)
@@ -17667,7 +17554,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     effectiveMerchantMap: effectiveMerchantMap,
     coachAlerts: coachAlerts, // v68 item 9: alert-driven chat chips
     coachFindings: coachFindings, // v68 item 12: findings for the Coach's-note prompt
-    shadowLog: shadowLog, // v68 item 11: shadow-mode answering-path log
     exportData: exportData, // v68 item 11: lets the smoke read what the JSON export contains
     backupSelRead: backupSelRead, // v72.23: the Backup "what to include" choice (smoke)
     importData: importData, // v72.8: the full-restore path (smoke)
@@ -18173,14 +18059,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       renderRecap();
       snack(t ? 'Lesson pinned — it shows in next month\'s recap' : 'Lesson unpinned', function () { renderRecap(); });
     };
-    // v73.3: gist sync — the creds prefill from the stored url+token (the
-    // passphrase is never stored); push/pull are the two buttons
-    var sc0 = syncReadCreds();
-    var su = byId('syncUrl'); if (su && sc0.url) su.value = sc0.url;
-    var st = byId('syncToken'); if (st && sc0.token) st.value = sc0.token;
+    // v75.89 (boss: 'Yes, remove them'): the gist sync is gone; its stored url + token are deleted from this phone
+    try { localStorage.removeItem(SYNC_KEY); } catch (e0) {}
     cloudInit(); // v75.23
-    var sp = byId('syncPush'); if (sp) sp.onclick = syncPush;
-    var sl = byId('syncPull'); if (sl) sl.onclick = syncPull;
     var ac = byId('addClose');
     if (ac) ac.onclick = closeSheets;
     var scb = byId('setClose');
@@ -18251,14 +18132,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         ['f_category', 'f_payto', 'f_account', 'f_paywith'].forEach(function (id) { var s = byId(id); if (s) chipObs.observe(s, { childList: true }); });
       }
     } catch (e) {}
-    var recover = byId('recoverOwed'), recoveryFile = byId('recoverOwedFile');
-    if (recover && recoveryFile) {
-      recover.onclick = function () { recoveryFile.click(); };
-      recoveryFile.onchange = function () {
-        var file = recoveryFile.files[0]; recoveryFile.value = '';
-        if (file) recoverOwedFile(file);
-      };
-    }
     var ib = byId('impBtn');
     if (ib) ib.onclick = function () { var f = byId('impFile'); if (f) f.click(); };
     var ifile = byId('impFile');
@@ -18442,7 +18315,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         else if (m.key === 'adjSig') { state.adjSig = normalizeStoredSig(m.value || ''); } // v73.13: old 4-comp sigs map to the 3-comp one (no false rebase on upgrade)
         else if (m.key === 'coachMem') { state.coachMem = m.value; }
         else if (m.key === MERCHANT_MAP_KEY) { state.merchantMap = (m.value && typeof m.value === 'object') ? m.value : {}; } // v68 item 1
-        else if (m.key === SHADOW_KEY) { state.shadowLog = (m.value && m.value.length) ? m.value.slice(-SHADOW_CAP) : []; } // v68 item 11
+        else if (m.key === SHADOW_KEY) { idbDel(STORE_META, SHADOW_KEY).catch(function () {}); } // v75.89: the old answering-path log goes
         else if (m.key === 'moneyLog') { state.moneyLog = m.value || []; }
         else if (m.key === 'hist') { histList = Array.isArray(m.value) ? m.value : []; } // v74.74
         else if (m.key === 'owed') {

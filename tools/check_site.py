@@ -1125,7 +1125,7 @@ def main():
           and "pedateEl.addEventListener('input', function () { syncDateLabel(pedateEl); })" in js
           and "openPlanEdit: openPlanEdit," in js)
     check("v73.3 (user: 'do all them' — the major upgrade, release 4 of 4): GOAL PROGRESS + GIST SYNC — sinking funds get a progress RING (ringSVG) + a pace line (goalPace, pure: 'on pace' when the monthly plan clears the goal by the deadline, 'behind by ₱X/mo' otherwise); Settings gains a Sync section (gist URL + token + passphrase) — the data is encrypted ON THIS PHONE (AES-256-GCM, key = PBKDF2-SHA256/passphrase/150k) before it touches the network (syncEncrypt/syncDecrypt — GitHub only ever sees the ciphertext file); push uploads, pull downloads + syncMerge (pure: per record newest timestamp wins, a TIE keeps LOCAL, remote-only records are added, the other side's removedTxn/removedPlan tombstones drop records — deletions sync, nothing silently overwritten); deletions file tombstones (deleteTxn/deletePlan/removeTxnRow) that Undo clears; the passphrase is never stored (only url+token in localStorage)",
-          "function goalPace(f, month) {" in js
+          "function goalPace(f, month) {" not in js  # v75.89: unused since v73.42, removed
           # v73.42: ringSVG + the sink-ring markup are GONE with the Sinking
           # card (Money tab cut) — goalPace (pure) is what v73.3 keeps.
           and "function ringSVG(pct) {" not in js
@@ -1133,14 +1133,14 @@ def main():
           and "function syncEncrypt(obj, passphrase) {" in js
           and "function syncDecrypt(env, passphrase) {" in js
           and "function syncMerge(local, remote, base3) {" in js  # v75.85: + the agreed copy for plans
-          and "function syncPush() {" in js and "function syncPull() {" in js
+          and "function syncPush() {" not in js and "function syncPull() {" not in js  # v75.89: the gist sync is gone
           and "iterations: 150000, hash: 'SHA-256'" in js
-          and "goalPace: goalPace" in js and "syncMerge: syncMerge" in js
+          and "goalPace: goalPace" not in js and "syncMerge: syncMerge" in js
           and "syncEncrypt: syncEncrypt" in js and "syncDecrypt: syncDecrypt" in js
-          and 'id="syncUrl"' in html and 'id="syncToken"' in html and 'id="syncPass"' in html
-          and 'id="syncPush"' not in html and 'id="syncPull"' in html  # v75.84: the gist Push is retired (Pull stays)
+          and 'id="syncUrl"' not in html and 'id="syncPull"' not in html  # v75.89: the gist page is gone
+          and "try { localStorage.removeItem(SYNC_KEY); } catch (e0) {}" in js  # v75.89: its stored url + token are deleted
           and "syncTombAdd('t', id)" in js and "syncTombAdd('p', id)" in js
-          and "SYNC_FILE" in js
+          and "SYNC_FILE" not in js  # v75.89
           and "'73.3': [" in js)
     check("v73.6 (user: 'my cc due is on oct 5 and its based on my spending until the 15th minus the prepay i made'): the CC DUE — the base gains due_day (5 by default; older bases fall back to it) + the Settings form's 'cc due day' input; ccDueData (PURE: txns + base + today) computes the due as the charges since the previous cutoff minus the prepays in the window (prevCutoff, cutoffOnOrBeforeDue] — string/number date math, NO Date getters (the UTC+8 local-getter trap); the coming-due strip gets the CC due row (date + amount, red when <= 2d); the prepay tile reads 'cutoff 15 · due 5'; computeMood goes worried when the due is a week out and exceeds the free cash; the coach snapshot carries the due line (charges/prepays breakdown)",
           "due_day: 5, card_util_target: 0.099" in js
@@ -1261,11 +1261,9 @@ def main():
           and "prepayDay: d.prepayDay" in js and "topCat: topCat" in js)
     check("'hm' = 'how much' (v70): a bare 'hm' (any trailing punctuation) — or a bare 'how much' — routes to the full status summary",
           "^(?:hm|how much)" in chatjs and "want.all = true" in chatjs)
-    check("shadow mode (v68 item 11): every chat message logs its answering path (rule intent / llm / fallback) + what was drafted, capped at 200 in a meta key, included in the JSON export",
-          "SHADOW_KEY = 'shadowLog'" in js and "SHADOW_CAP = 200" in js
-          and "obj.shadowLog = state.shadowLog || [];" in js
-          and "r.__path = 'rule:'" in chatjs and "aiRes.__path = 'llm'" in chatjs
-          and "fbR.__path = 'fallback'" in chatjs and "F.shadowLog" in chatjs)
+    check("shadow mode (v68 item 11) is retired (v75.89, boss: 'Yes, remove them'): nothing records the answering path any more, the backup no longer carries it, and an old stored copy is deleted at boot",
+          "function shadowLog(" not in js and "obj.shadowLog" not in js and "shadowLog: shadowLog" not in js
+          and "else if (m.key === SHADOW_KEY) { idbDel(STORE_META, SHADOW_KEY)" in js)
     check("coach findings in the note prompt (v68 item 12): the LLM phrases the top deterministic findings instead of raw numbers; the coach rows stay the offline default",
           "function coachFindings" in js and "coachFindings: coachFindings" in js
           and "F.coachFindings" in chatjs and "'- finding: '" in chatjs)
@@ -1942,7 +1940,7 @@ def main():
           and 'For full free-cash math, add your numbers in' in html
           and 'only your question leaves this phone' in html
           and 'stored only on this device' in html
-          and 'Gist sync is retired' in html  # v75.84: the Sync page note now says the gist is pull-only
+          and 'the server only stores scrambled data' in html  # v75.89: the Cloud sync mechanics note (the gist page is gone)
           and "'73.97': [" in js)
     check("v74.20 (boss: 'the sort row makes it look awfull'): the Owed sort row (label + full-width select) is GONE — the sort is a compact pill (select.ow-sort, auto width) on the People section header (#owedHead: 'People · N' via #owedCount), which renderOwed hides while the book is empty; the options read Recent / A–Z / Custom; the sort behavior is unchanged (the v72.7 pin still holds)",
           'id="owedHead" class="ow-head"' in html
@@ -2274,9 +2272,9 @@ def main():
           and "'74.45': [" in js)
     check("v74.44 (boss: 'redesign the settings entirely that fits [All numbers]' -> prototype -> 'build'): Settings = one main page (.sp-main) + four pages (data-sp worker / bk / sync / news, each with a .sp-back); Your numbers is ONE #setNumAll card that opens All numbers (openNumFromSet); All numbers' #numSetBack (shown via .from-set) goes back to Settings; a section's back (#numBack) always goes to All numbers; the v74.40 openNumAt rows are gone; every Settings control id is kept",
           '<div class="sp-main">' in html
-          and all(('<div class="sp-page" data-sp="' + p + '">') in html for p in ["worker", "bk", "sync", "news"])
-          and all(('data-spgo="' + p + '"') in html for p in ["worker", "bk", "sync", "news"])
-          and all(('id="' + i + '"') in html for i in ["aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "aiByoBase", "aiByoModel", "aiRemoteNote", "themeSeg", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "bkTxns", "bkPlans", "bkOwed", "bkLog", "bkChat", "syncUrl", "syncToken", "syncPass", "syncPull", "syncNote", "setRestart", "setRestartNote", "wnTitle", "wnSec", "wnList", "setFoot", "setNumRows", "setNumCoach", "numSetBack"])
+          and all(('<div class="sp-page" data-sp="' + p + '">') in html for p in ["worker", "bk", "cloud", "news"])  # v75.89: sync (the gist) is gone
+          and all(('data-spgo="' + p + '"') in html for p in ["worker", "bk", "cloud", "news"])
+          and all(('id="' + i + '"') in html for i in ["aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "aiByoBase", "aiByoModel", "aiRemoteNote", "themeSeg", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "bkTxns", "bkPlans", "bkOwed", "bkLog", "bkChat", "setRestart", "setRestartNote", "wnTitle", "wnSec", "wnList", "setFoot", "setNumRows", "setNumCoach", "numSetBack"])
           and "function openNumFromSet() { openSheet('numSheet'); numFromSet = true; numBackLabel(); }" in js
           and "function numBackTap() { numGo(null); }" in js
           and "if (nsb) nsb.onclick = function () { closeSheets(); setReturning = true; openSheet('setSheet'); };" in js  # v75.22
@@ -2341,7 +2339,7 @@ def main():
     check("v74.37 (boss: 'for the settings, use the layout from the mockup'): Settings section labels sit above the cards (h2.set-lab), Your numbers is a row list (renderSetNumRows -> the numbers editor) + 'Update them with the coach', the coach toggles are switch rows with the Worker / own key under Advanced, Backup is three buttons in a row; every control id is kept",
           # v74.44 successor: labels above the cards stay; Your numbers is ONE All numbers card; the Worker / own key, backup
           # contents, Sync and What's new moved to their own small pages (data-sp) instead of Advanced / inline blocks
-          '<h2 class="set-lab">Your numbers</h2>' in html
+          "<h2 class=\"set-lab\">What's included</h2>" in html  # v75.89: the main page has no section labels; the Backup page keeps one
           and '<div id="setNumRows"></div>' in html
           and 'id="setNumCoach"' in html
           and '<label class="set-sw">' in html
@@ -2557,10 +2555,9 @@ def main():
           and "function syncLocalRemoved() {" in js
           and "function syncApplyAdj(before, after) {" in js
           and "removedTxn: rmL.txn, removedPlan: rmL.plan, removedOwed: rmL.owed };" in js
-          and "Gist Push is retired" in js  # v75.84: the PATCH / secret-gist create went with the retired Push
-          and "fetching the sync file" in js
+          and "fetching the sync file" not in js  # v75.89: the gist Pull went too
           and "'74.06': [" in js
-          and "Old GitHub gist (pull only)" in html  # v75.84
+          and '<div class="sp-page" data-sp="sync">' not in html  # v75.89
           and "PART 48: v74.06 - sync merge" in smoke)
     check("v74.05 (security review: import validation): imported txns run through sanitizeTxnRows (one of the four kinds, YYYY-MM-DD date, finite amount 0..1e9 with numeric strings coerced, string text fields, planRef/payWith/cashback/updated kept, duplicate ids keep the first) and the SAME array feeds the store and state (before: the store got a filtered list, state took data.txns raw); a malformed owed entry drops only itself (sanitizeOwedPeople) instead of the whole person; the Imported toast names the skipped count. Smoke PART 47: every real seed txn survives byte-identical, junk rows drop, the owed person survives a bad entry",
           "function sanitizeTxnRows(rows) {" in js
@@ -2754,6 +2751,15 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.89 (boss: 'further simplify the ui look of settings and its subpages, mockup first' -> 'Yes, remove them'): Settings is two short groups of one-line rows with the value on the right (Your numbers one row; Cloud sync / Coach / Backup and restore pages; Theme switch inline); Coach holds the switches with the Worker and own key under Advanced; Backup holds the file actions; Cloud shows a status card, one Sync now button, plain rows and the passphrase box only when needed; Recover missing Owed, the gist page, goalPace and shadowLog are gone",
+          '<section class="card set-list set-g-2">' in html and 'class="segctl set-seg" id="themeSeg"' in html
+          and '<h2 class="numnav-t sp-t">Coach</h2>' in html and '<details class="set-adv"><summary>Advanced · Worker and your own key</summary>' in html
+          and '<h2 class="numnav-t sp-t">Backup and restore</h2>' in html and '<h2 class="numnav-t sp-t">Cloud sync</h2>' in html
+          and 'id="cloudPassBox"' in html and '<details class="set-det"><summary>Change passphrase</summary>' in html
+          and 'id="recoverOwed"' not in html and "function recoverOwedFile" not in js
+          and "show('cloudPassBox', on && (cloudNeedPass ||" in js and "function cloudAgo(t)" in js
+          and "var SET_WALLET_I = " in js and "renderSetNumRows(); // v75.89" in js
+          and "'75.89': [" in js)
     check("v75.88 (sync review #4, the Wallet, boss: 'do all'): the newer base still wins, but the other device's Wallet reconciles made after the agreed copy (its 'Reconcile' rows the winner never saw) are re-applied to the winner's accounts (n = NEW - LIVE); with the agreed copy the other base fields merge one by one; the overlay follows the side whose accounts won and a corrected base keeps it (no false rebase)",
           "var rWins = !!(remote.base && (!local.base || ts(remote.base, 'edited') > ts(local.base, 'edited')));" in js
           and "e.c === 'Reconcile' && !e.pa" in js and "!agreedR[mlKey(e)]" in js
@@ -2764,7 +2770,7 @@ def main():
     check("v75.87 (sync review #8 + old duplicates, boss: 'do all'): the cloud copy is a v3 envelope sealed with a key derived once per passphrase (310k PBKDF2, ks salt in the envelope) and kept as a non-extractable CryptoKey in IndexedDB - the passphrase is no longer stored (the old stored copy is dropped after the first good sync); Change passphrase re-seals under a new ks; a new cloud copy needs 10+ characters; Settings checks for one friend entry filed twice and removes the extras only on confirm",
           "var CLOUD_KDF_ITER = 310000;" in js and "function envSeal(obj, kinfo)" in js and "function cloudUnlock(env, uid)" in js
           and "if (env && env.v === 3) return cloudKeyDerive(passphrase, env.ks)" in js
-          and "if (unlocked) { cloudPassMem = ''; if (cloudRead().pass) cloudWrite({ pass: null }); }" in js
+          and "if (unlocked) { cloudPassMem = ''; cloudNeedPass = false; if (cloudRead().pass) cloudWrite({ pass: null }); }" in js  # v75.89: + cloudNeedPass
           and "function cloudChangePass(cur, nw)" in js and 'id="cloudChangePass"' in html
           and "function owedDupGroups()" in js and 'id="owedDupCheck"' in html
           and "cloudWrite({ pass: v })" not in js
@@ -2783,7 +2789,7 @@ def main():
           and "t > Date.now() + 7 * 864e5" in js
           and "'75.85': [" in js and "PART 118: v75.85" in smoke)
     check("v75.84 (boss: 'retire the gist push and apply 1-3 first', from the sync review): the gist is pull-only; the cloud envelope is gzipped (v2) and refused with a plain message near the 900 KB cap; the Owed review asks only about entries both sides changed since the last sync (owedBaseSave) and Decide later keeps syncing the rest; a merge drops Ledger rows no Owed entry points to; a confirmed friend entry has a fixed id",
-          "Gist Push is retired" in js and 'id="syncPush"' not in html
+          'id="syncPush"' not in html and "function syncPush() {" not in js  # v75.89: the whole gist sync is gone
           and "function syncZip(bytes, back)" in js and "env.z = 'gzip';" in js and "encrypted.length > 880000" in js
           and "function owedBaseSave(uid, book)" in js and "return dv !== bv && cv !== bv;" in js
           and "if (autoHold) return hold();" in js and "if (!held) owedBaseSave(uid, state.owed);" in js

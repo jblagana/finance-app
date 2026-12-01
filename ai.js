@@ -242,7 +242,7 @@
       rn.style.color = '';
       rn.textContent = remoteEnabled()
         ? 'On — the coach answers from your numbers via ' + backend + ' (online only).'
-        : 'Off — the on-device rule engine answers. Set up a Worker or your own key (Worker & your own key) for the online coach.';
+        : 'Off — the built-in rules answer. Set up a Worker or your own key under Advanced to use the online coach.';
     }
     refreshLed();
   }
