@@ -1,3 +1,8 @@
+## 2026-12-10 - "check what happens when i log salary today by clicking chip from the coach row"
+Follow-up (verbatim): "is it treated as early log for the next cycle"
+Interpretation: Trace and verify the coach salary chip's date and cycle assignment on December 10.
+Status: checked against v75.90 (app code unchanged).
+- December 10 Manila clock, payday on the 15th: coach row and Add submit handler saved a Dec 10 Salary cash-in, set Early salary headroom through Jan 14, and marked December salary received in all three November-pay scenarios (logged, reflected in balances, still pending). The late November chip also landed in the December cycle. Next-cycle With salary still added the expected pay on top of carry.
 ## 2026-12-01 - "make settings page pop lower in the page so theres not much empty space at the bottom"
 Status: **done** - v75.90 pushed to https://github.com/jblagana/finance-app.git (main).
 - [x] #setSheet height:auto (max-height stays 100dvh - 40px), so the sheet rises only as far as its rows; longer subpages scroll. All numbers (#numSheet) keeps its full height.
