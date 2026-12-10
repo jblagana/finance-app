@@ -1,3 +1,15 @@
+## 2026-12-10 - Early salary behavior
+User instruction (verbatim):
+> plan how the app should behave when an early salary is logged:
+>
+> -how should the hero card display the deductions so its still useful for planning
+> -shouldnt the salary and cycle be matched instead of basing on days such that if this cycle is still not done but a salary is logged again, it should be treated as next cycles salary etc
+> -anything in between and i overlook
+
+Interpretation: Propose salary-to-cycle assignment, the hero's planning math and presentation, and edge cases to cover before implementation.
+Status: proposal prepared for review.
+- Use an explicit cycle on each salary deposit. The coach chip preselects the cycle it represents. Manual logging suggests the next cycle when the current one is paid, with an editable assignment and support for partial pay and extra income.
+- The early-pay hero shows available cash after obligations through the funded cycle end, grouped by cycle. The next-cycle projection recognizes salary already in cash. Cover cycle rollover, reconciliation, edits and undo, legacy records, and sync. No app code changes.
 ## 2026-12-10 - "when i log again, why does the headroom still show this cycle and divide by the days remaining in this cycle instead of moving to the next cycle plus the reamining days of this cycle"
 Interpretation: Reproduce the November 23 and December 10 salary entries together and explain why headroom stays in the current cycle.
 Status: reproduced on v75.90; explanation delivered.
