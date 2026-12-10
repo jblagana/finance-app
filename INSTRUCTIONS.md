@@ -1,3 +1,7 @@
+## 2026-12-10 - "when i log again, why does the headroom still show this cycle and divide by the days remaining in this cycle instead of moving to the next cycle plus the reamining days of this cycle"
+Interpretation: Reproduce the November 23 and December 10 salary entries together and explain why headroom stays in the current cycle.
+Status: reproduced on v75.90; explanation delivered.
+- With payday on the 15th and default grace, November 23 is beyond grace. The fallback chooses it as November's late salary and never checks the later December 10 entry for headroom, even while the December cycle marks that entry received. The coach Add submit prompted as expected and saved both. Control with November 15 extended headroom through January 14. No app code changed.
 ## 2026-12-10 - "check what happens when i log salary today by clicking chip from the coach row"
 Follow-up (verbatim): "is it treated as early log for the next cycle"
 Interpretation: Trace and verify the coach salary chip's date and cycle assignment on December 10.
