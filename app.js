@@ -2838,11 +2838,7 @@
         // the just-added entry (removeTxnQuiet: no second toast, and the
         // money-log row + account adjustment go with it — the exact inverse
         // of add).
-        if (t.recordOnly && data.recordOnly === true) {
-          snack('Recorded ' + money(t.amount) + ' · already included in your account balance', function () {
-            removeTxnQuiet(t.id);
-          }, 'add');
-        } else if (t.recordOnly) {
+        if (t.recordOnly) {
           // v74.15: say what happened, and offer the opposite
           snack('Added ' + money(t.amount) + ' · ' + esc(t.category || t.account) + ' — recorded only: it\u2019s dated before you last set ' + esc(txnAccounts(t).join(' / ')) + ' from your real balance (' + esc(fmtDate(absD)) + '), so that balance already includes it',
             function () { countTxnAnyway(t.id); }, 'add', 'Count it');
@@ -3886,8 +3882,6 @@
     if (openSheetEl && openSheetEl.id === 'addSheet') {
       exitTxnEdit();
       salaryCoveragePick = '';
-      var already = byId('f_salaryRecorded');
-      if (already) already.checked = false;
     }
     if (openSheetEl && openSheetEl.id === 'liveSheet') { // v75.80: an untouched field gets its box + pencil back
       if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); } // reconChanged = the existing save check
@@ -7169,9 +7163,6 @@
     var show = salaryCoverageVisible();
     row.style.display = show ? '' : 'none';
     select.disabled = !show;
-    var recorded = byId('salaryRecordedRow'), checkbox = byId('f_salaryRecorded');
-    if (recorded) recorded.style.display = show && !editingTxn ? '' : 'none';
-    if (checkbox) checkbox.disabled = !show || !!editingTxn;
     if (!show) return;
     var date = (byId('f_date') || {}).value || todayISO();
     var month = currentCycleMonth(state.base, date), day = salaryDayOf(state.base);
@@ -15587,12 +15578,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.91, live: new Date(2026, 11, 10, 15, 36) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.92, live: new Date(2026, 11, 10, 15, 46) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.92': ['Removed the “Already included in my account balance” checkbox from the salary form.'],
     '75.91': ['Salary entries remember the cycle they cover. When payday comes early, Home sets aside the next cycle’s bills and savings and spreads your free cash through that cycle’s end. The next-cycle peek shows the pay as received.'],
     '75.90': ['Settings now opens only as tall as its rows, so there is no empty space under them; a longer page still scrolls.'],
     '75.89': ['Settings is simpler: one short list - Your numbers, Cloud sync, Coach, Backup and restore, then Theme, History, What\u2019s new, the tour and updates - each showing its current value.', 'The Coach switches live on the Coach page (Worker and your own key under Advanced); Back up, Restore and Export live on Backup and restore.', 'Gone: Recover missing Owed entries and the old GitHub gist page (Cloud sync covers both); the gist token saved on this phone is deleted.'],
@@ -17920,11 +17912,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       // ref, and the chip only holds it while its suggestion still matches.
       if (state.planLinkRef) payload.planRef = state.planLinkRef;
       if (kind === 'cash_in' && salaryCoverageVisible()) {
-        var coverageEl = byId('f_salaryCycle'), recordedEl = byId('f_salaryRecorded');
+        var coverageEl = byId('f_salaryCycle');
         if (payload.date > todayISO()) { alert('Enter the date the salary reached your account.'); return; }
         payload.salary = true;
         payload.salaryCycle = coverageEl && validSalaryCycle(coverageEl.value) ? coverageEl.value : suggestSalaryCoverage(payload.date);
-        if (!editingTxn && recordedEl && recordedEl.checked === true) payload.recordOnly = true;
         var sameDeposit = !editingTxn && state.txns.some(function (t) {
           return t.kind === 'cash_in' && !t.xfer && t.date === payload.date && t.account === name && Number(t.amount) === amount && salaryIsTxn(t, amount);
         });

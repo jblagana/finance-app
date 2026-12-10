@@ -2751,6 +2751,8 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.92: the salary form offers cycle coverage without a record-only checkbox",
+          'id="f_salaryCycle"' in html and 'id="f_salaryRecorded"' not in html and "salaryRecordedRow" not in js)
     check("v75.91: salary coverage is saved and preserved on import; early salary reserves next-cycle plans and savings, extends the hero, and never adds an already received salary to the peek",
           'id="f_salaryCycle"' in html and "#addForm #f_salaryCycle:not(:disabled){display:block!important}" in html
           and "r.salaryCycle = t.salaryCycle" in js and "function earlySalaryReserve(window, savings)" in js

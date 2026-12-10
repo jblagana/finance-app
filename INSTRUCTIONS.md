@@ -1,3 +1,6 @@
+## 2026-12-10 - "remove it i dont need it"
+Interpretation: Remove the "Already included in my account balance" checkbox from the salary form.
+Status: complete in v75.92. Removed the checkbox and its Add form handling. Full release gates passed, including the Nov 23 + Dec 10 early salary regression.
 ## 2026-12-10 - Early salary implementation
 User instruction (verbatim):
 > build it. reserve the next cycle’s bills and savings when early salary lands, and test the Nov 23 + Dec 10 case so the hero spreads it through Jan 14 without counting the salary twice
