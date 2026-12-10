@@ -5017,6 +5017,85 @@ waitReady().then(async function (F) {
       await window.testSync.applyBook(Lp121, null, {}); await sleep(150);
       ok(!close(live121().Cash, L121.Cash + 100), 'v75.88: (without the agreed copy the older reconcile is still lost - the old rule, kept for the gist)');
       put121(S121); await sleep(30);
+      console.log('\n== PART 122: early salary funds the next cycle ==');
+      var salaryClock = global.Date;
+      var salaryToday = '2026-12-10T12:00:00';
+      global.Date = class extends salaryClock {
+        constructor(...args) { super(...(args.length ? args : [salaryToday])); }
+        static now() { return new salaryClock(salaryToday).getTime(); }
+      };
+      var salaryConfirm = window.confirm;
+      var salaryCycleMode = st.cycleMode;
+      var salaryPrompts = [];
+      window.confirm = function (message) { salaryPrompts.push(message); return true; };
+      try {
+        st.cycleMode = 'this';
+        Object.assign(st.base, { salary_day: 15, salary: 40000, salary_overrides: {}, salary_grace: 3, salary_grace_cycle: null, as_of: '2026-11-01', absorbedBy: {} });
+        st.plans = [
+          { id: 'sal-cur', name: 'Current bill', date: '2026-12-12', amount: 1300 },
+          { id: 'sal-next', name: 'Next bill', date: '2026-12-20', amount: 5000 },
+          { id: 'sal-goal', name: 'Next savings', kind: 'goal', date: '2026-12-21', amount: 2000 }
+        ];
+        st.txns = [{ id: 'salary-nov23', kind: 'cash_in', category: 'Salary', account: 'Cash', date: '2026-11-23', amount: 40000, salary: true }];
+        var salaryRow = F.coachRows(F.insightsData()).rows.find(function (row) { return row.act === 'salary'; });
+        var salaryPayload = salaryRow.payload;
+        ok(salaryPayload.cycleMonth === '2026-12', 'upcoming coach chip targets the December cycle after a late November salary');
+        byIdStub('f_account').options = [{ value: 'CASH::Cash' }];
+        byIdStub('f_account').value = 'CASH::Cash';
+        var salaryLiquid = F.effectiveSnap().cash.total;
+        F.salaryRowChip([salaryPayload.amount, salaryPayload.date, salaryPayload.sday, salaryPayload.cycleMonth].join('|'));
+        byIdStub('addForm').onsubmit({ preventDefault: function () {} });
+        await sleep(180);
+        var decSalary = st.txns.find(function (t) { return t.kind === 'cash_in' && t.date === '2026-12-10'; });
+        var salaryCredit = F.effectiveSnap().cash.total - salaryLiquid;
+        ok(decSalary && decSalary.salaryCycle === '2026-12' && close(salaryCredit, 40000),
+          'coach Add saves December coverage and credits cash exactly once (got ' + salaryCredit + ')');
+        ok(!salaryPrompts.length, 'a November salary does not trigger a duplicate prompt for the December cycle');
+        var salaryHome = F.insightsData(), salaryThis = F.cycleProjection('this'), salaryPeek = F.cycleProjection('next', 'with');
+        ok(F.cycleDataFor('2026-11').received.date === '2026-11-23' && F.cycleDataFor('2026-12').received.date === '2026-12-10',
+          'each paycheck is credited to its own cycle');
+        ok(salaryHome.headroomWindow.early && salaryHome.headroomWindow.end === '2027-01-14' && salaryHome.cycleDaysLeft === 36,
+          'the November 23 + December 10 case uses 36 days through January 14');
+        ok(close(salaryHome.freeNet, salaryHome.free - salaryHome.savingHeld - 1300 - 5000 - 2000) && close(salaryThis.net, salaryHome.freeNet),
+          'headroom and hero take off the current bill, next bill, and next savings exactly once');
+        ok(salaryPeek.salaryAdded === 0 && close(salaryPeek.net, salaryThis.net - salaryPeek.everyday),
+          'next-cycle peek neither adds the received salary nor double-deducts reserves');
+        ok(close(salaryPeek.net, F.cycleProjection('next', 'without').net), 'both peek settings keep cash already received');
+        var salaryChart = F.heroSteps('this', 0);
+        ok(salaryChart.end === '2027-01-14' && close(salaryChart.net, salaryThis.net) &&
+          salaryChart.steps.some(function (step) { return step.date === '2026-12-20' && step.items.some(function (item) { return item.label === 'Next bill'; }); }),
+          'the hero chart includes the next bill on its due date and ends at the same cash figure');
+        F.emit('ui');
+        ok(/(Funded|Shortfall) through/.test(byIdStub('heroSub').innerHTML) && byIdStub('cycleBlock').innerHTML.includes('Free cash through'),
+          'the hero names the funded horizon');
+        ok(F.sanitizeTxnRows([decSalary])[0].salaryCycle === '2026-12', 'the backup sanitizer preserves salary coverage');
+        delete decSalary.salaryCycle;
+        ok(F.headroomWindow().end === '2027-01-14' && F.cycleProjection('next', 'with').salaryAdded === 0,
+          'the original November 23 and December 10 legacy entries also work without editing them');
+        decSalary.salaryCycle = '2026-12';
+        await F.saveTxnEdit(decSalary.id, Object.assign({}, decSalary, { note: 'Verified salary' }), { quiet: true });
+        ok(st.txns.find(function (t) { return t.id === decSalary.id; }).salaryCycle === '2026-12', 'an edit retains salary coverage');
+        var mergedSalary = F.syncMerge({ txns: [decSalary] }, { txns: [st.txns.find(function (t) { return t.id === decSalary.id; })] });
+        ok(mergedSalary.txns.length === 1 && mergedSalary.txns[0].salaryCycle === '2026-12',
+          'the cloud merge keeps one salary with the same coverage');
+        salaryToday = '2026-12-15T12:00:00';
+        ok(close(F.insightsData().freeNet, salaryThis.net + 1300) && F.insightsData().cycleDaysLeft === 31,
+          'on rollover the next bill and savings are counted once and the old cycle bill ages out');
+        salaryToday = '2026-12-10T12:00:00';
+        await F.deleteTxn(decSalary.id);
+        ok(F.headroomWindow().end === '2026-12-14' && close(F.effectiveSnap().cash.total, salaryLiquid),
+          'deleting the assigned salary releases the reserve and removes its cash once');
+        var partialId = await F.addTxn({ kind: 'cash_in', category: 'Salary', account: 'Cash', amount: 12000, date: '2026-12-10', salaryCycle: '2026-12', recordOnly: true }, { quiet: true });
+        await F.addTxn({ kind: 'cash_in', category: 'Salary', account: 'Cash', amount: 8000, date: '2026-12-10', salaryCycle: '2026-12' }, { quiet: true });
+        await F.addTxn({ kind: 'cash_in', category: 'Salary', account: 'Cash', amount: 3000, date: '2026-12-10', salaryCycle: 'extra' }, { quiet: true });
+        ok(partialId && F.cycleDataFor('2026-12').received.amount === 20000 && F.cycleProjection('next', 'with').salaryAdded === 0 &&
+          close(F.effectiveSnap().cash.total - salaryLiquid, 11000), 'split pay adds within the cycle, extra income skips coverage, and record-only pay leaves the wallet alone');
+      } finally {
+        global.Date = salaryClock;
+        window.confirm = salaryConfirm;
+        st.cycleMode = salaryCycleMode;
+        put121(S121);
+      }
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

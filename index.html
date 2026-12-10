@@ -1376,6 +1376,10 @@ button.cmlink.pdnotpay{display:block;margin:10px auto 0;color:var(--bad);font-si
 button.plchip{border-radius:11px;min-height:44px}
 /* the chip rows (renderAddChips) stand in for the selects; the keypad */
 #addForm select{display:none!important}
+#addForm #f_salaryCycle:not(:disabled){display:block!important}
+.cbreserve summary{cursor:pointer}
+.cbreserve summary .lab::before{content:"▸";margin-right:6px}
+.cbreserve[open] summary .lab::before{content:"▾"}
 .chiprow{display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}
 .chiprow::-webkit-scrollbar{display:none}
 .chiprow:empty{display:none}
@@ -2498,6 +2502,16 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
            card_payment (the edit sheet is Spend-shaped, so the funder is
            read-only; the card sits in Paid with as before). -->
       <p id="paywithNote" class="note" style="display:none;margin:8px 0 0"></p>
+      <div class="row" id="salaryCoverageRow" style="display:none">
+        <label for="f_salaryCycle">Covers cycle</label>
+        <select id="f_salaryCycle" disabled></select>
+      </div>
+      <div id="salaryRecordedRow" style="display:none;margin-top:8px">
+        <label style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" id="f_salaryRecorded" style="width:16px;height:16px" disabled>
+          <span>Already included in my account balance</span>
+        </label>
+      </div>
       <!-- v74.58: Date + Note share ONE row (a date pill + the note field) -->
       <div class="dnrow">
         <div class="dfield dpill">

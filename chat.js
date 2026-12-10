@@ -2770,7 +2770,7 @@
       var cd = F.cycleData ? F.cycleData() : null;
       if (cd && cd.pending && !cd.received && F.salaryRowChip) {
         var sd = Number(String(cd.start || '').slice(8, 10)) || 15; // the cycle starts on the salary day
-        out.push({ t: 'Log salary', fn: function () { closeChat(); F.salaryRowChip([cd.expected || 0, todayISO(), sd].join('|')); } });
+        out.push({ t: 'Log salary', fn: function () { closeChat(); F.salaryRowChip([cd.expected || 0, todayISO(), sd, cd.month].join('|')); } });
       }
       var oh = F.owedHeroData ? F.owedHeroData() : null;
       if (oh && oh.owedIn > 0.004) out.push({ t: 'Who owes me?', say: 'who owes me?' });

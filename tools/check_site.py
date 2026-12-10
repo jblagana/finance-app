@@ -718,7 +718,7 @@ def main():
           # (with/without) − next window's plans
           and "var thisNet = r2(free - planWindowTotal(thisCd).total - heldS);" in js  # v74.65 retarget: the Saving-for set-aside comes off too
           and "var carry = (mode === 'next') ? thisNet : 0;" in js
-          and "var net = (mode === 'this') ? thisNet : r2(carry + salAdded - planTotal - potW.total - evN.amt);" in js  # v74.69 retarget: the pots' top-ups due next cycle come off too
+          and "r2(carry + salAdded - planTotal - potW.total - evN.amt);" in js
           # ONE helper computes both windows' plan totals + the breakdown
           # (the carry, the peek's deduction, and the expanded sub-rows all
           # come from the same items — no drift)
@@ -744,7 +744,7 @@ def main():
           # the dues line item is gone from the block render
           and "Card dues<small>due in window</small>" not in js
           # the peek's toggle renders only in next mode
-          and "(mode === 'next' ? '<div class=\"cbsegwrap\" id=\"cbSegSalaryWrap\"><div class=\"cbseg small\" id=\"cbSegSalary\"" in js
+          and "(mode === 'next' && !p.salaryReceived ? '<div class=\"cbsegwrap\" id=\"cbSegSalaryWrap\"><div class=\"cbseg small\" id=\"cbSegSalary\"" in js
           # the hero sub is clean (the deduction line moved to the block) —
           # the EXACT old line is gone (the Free tile's own note is a
           # different string and stays)
@@ -920,7 +920,7 @@ def main():
           and "planAllDates(p).forEach(function (od) {" in js
           and "if (ro && ro.skip) return;" in js
           and "var day0 = Math.round(Number(acc0 && acc0.due_day) || Number(state.base && state.base.due_day) || 5);" in js  # v74.10 successor: the card due DAY (c.due is the manual due amount)
-          and "ev(salISO, expectedSalaryFor(" in js
+          and "if (salCycle.received && salCycle.received.date <= today) continue;" in js and "ev(salISO, salCycle.expected);" in js
           and "pts.push({ label: dayMonth(dISO), v: r2(pts[pts.length - 1].v + events[dISO]), date: dISO });" in js
           # the 2-month window (today -> end of the next 2 months)
           and "var lastM = addM(ty, tm, 2);" in js
@@ -1653,7 +1653,7 @@ def main():
           # as a step event on the next payday (the v73.57 pin asserts it).
           and "var salDelta = 0, salDate = null;" not in js
           and "pts.splice(1, 0, { label: dayMonth(salDate), v: vAtSal, date: salDate });" not in js
-          and "ev(salISO, expectedSalaryFor(" in js
+          and "ev(salISO, salCycle.expected);" in js
           and "var prepayActive = info.prepayActive;" in js
           # v73.23: the 'Partly handled — … still owed' row is GONE (the
           # per-card chip carries the live remainder) — those two assertions
@@ -2025,7 +2025,7 @@ def main():
     check("v74.78 (boss: 'when a new cycle starts and my salary still havent arrived, the free cash goes deep negative' -> 'build it'): Salary pending — cycleDataFor.pending (cycle started, salary expected, none received, base as-of before payday); inside salaryGraceOf days (base.salary_grace, default 3, 0 = off, max 10) insightsData.freeNet counts the expected salary (freeNetRaw = the honest number), the This-cycle block adds a 'Salary · not in yet' row (cycleProjection.salaryPending, the bridge holds), the hero pill reads Salary pending / Salary late with a line, the coach row says not in yet / late; the salary window reaches payday + max(2, grace); a salary landing up to 10 days past payday is THIS cycle's (received.late — headroomWindow no longer reads it as the next cycle's early salary); the import sanitizer keeps t.salary. Settings: salary grace days (b_sgrace). Smoke PART 61 (9)",
           "function salaryGraceOf(b) {" in js
           and "if (pendI && pendI.active) freeNetI = r2(freeNetI + pendI.expected);" in js
-          and "if (rec && !rec.late && rec.date > cd.start && rec.date < cd.end)" in js
+          and "if (rec && !rec.explicit && !rec.late && rec.date > cd.start && rec.date <= cd.end && rec.date <= today)" in js
           and "if (t.salary === true) r.salary = true;" in js
           and 'id="b_sgrace"' in js and ".hero-sp{" in html
           and "PART 61: v74.78 - Salary pending counts the salary for the grace days" in smoke
@@ -2084,8 +2084,8 @@ def main():
           and ">Lock</button>" not in js and "Lock · I bought it" not in js
           and "'74.70': [" in js)
     check("v74.69 (boss: 'does the saving for accounted in the next cycle peek from the hero' -> 'ok'): the peek subtracts the pots' top-ups due in the next window (potWindowTotal: not yet added, not skipped, capped at the goal) on a 'Saving for · top-ups due' row; Carried over says dues, Saving for & prepayments are already netted",
-          "function potWindowTotal(cd) {" in js
-          and "var net = (mode === 'this') ? thisNet : r2(carry + salAdded - planTotal - potW.total - evN.amt);" in js
+          "function potWindowTotal(cd, savings) {" in js
+          and "r2(carry + salAdded - planTotal - potW.total - evN.amt);" in js
           and '<div class="lab ind">Carried over</div>' in js  # v75.48 retarget
           and "Saving for' + (pItems.length ? ' · ' + pItems.length : '')" in js  # v75.52 retarget  # v75.48 retarget  # v74.71 retarget: the row also names the one-offs starting then
           and "'74.69': [" in js)
@@ -2111,7 +2111,7 @@ def main():
     check("v74.65 (boss: 'saving for' one-offs set aside from free for display, liquid only on lock + recurring pots that ask to confirm): isGoalPlan plans leave every due computation (planWindowTotal / cyclePlanDeduction / cyclePlanPaid / coming-up / month plans / On repeat / graph / due rows); savingData holds one-offs in full until a linked purchase (Lock) and pots at added − used (potAdds, planRef date 'pot'), asks per date until the goal; freeNet and the cycle bridge subtract it (the Saving for row)",
           "function savingData() {" in js and "function isGoalPlan(p) { return !!(p && p.kind === 'goal'); }" in js
           and js.count("if (isGoalPlan(p)) return;") >= 7
-          and "var freeNetI = r2(free - planDeduct - savingI.total);" in js
+          and "var freeNetI = r2(free - planDeduct - savingI.total - (earlyI ? earlyI.total : 0));" in js
           and "var thisNet = r2(free - planWindowTotal(thisCd).total - heldS);" in js
           and "if (String(ref.date) === 'pot')" in js
           and "function goalLock(pid) {" in js and "function potUse(pid) {" in js and "function potConfirm(pid, dateISO) {" in js
@@ -2186,14 +2186,14 @@ def main():
           and "Logged now, it comes out of your cash today. Log it anyway?" in js
           and "t = t.replace(/(\\d),(?=\\d{3}(?!\\d))/g, '$1');" in js
           and "'74.54': [" in js)
-    check("v74.53 (stress test #5 #9 #14): an entry logged from the salary chip carries t.salary and counts as the salary at any amount (salaryIsTxn, salaryTxnIdInMonth, cycleDataFor's three scans); the chip pre-picks the account the last salary landed in (salaryAccountGuess); a second salary within 20 days asks first",
-          "if (data.salary && t.kind === 'cash_in') t.salary = true;" in js
+    check("v74.53 / v75.91: the salary chip pre-picks the last salary account and saves salary coverage at any amount; the Add sheet checks the selected cycle and duplicate deposit details",
+          "if (data.salary || validSalaryCycle(data.salaryCycle)) t.salary = true;" in js
           and "return !!t.salary || a >= 0.9 * exp;" in js
           and js.count("if (!t.salary && (!(expected > 0) || amt < 0.9 * expected)) return;") == 3
           and "function salaryAccountGuess() {" in js
           and "'CASH::' + salaryAccountGuess(), 'salary');" in js
-          and "if (salaryChipPending && kind === 'cash_in' && !editingTxn) payload.salary = true;" in js
-          and "You already logged a salary on " in js
+          and "payload.salaryCycle = coverageEl" in js
+          and "Add this payment to that cycle?" in js
           and "'74.53': [" in js)
     check("v74.52 (stress test #2 #7 #12): removing an account (or a category) that entries use asks first with the count; back-to-back ✕ removals form one burst (rmBurst, data-rmburst on the toast) whose Undo restores every one",
           "if (rmUses && !window.confirm(rmAcc" in js
@@ -2377,13 +2377,13 @@ def main():
           and "if (testSpendAmt && !testSpendOpen && row) { testSpendOpen = true; row.className = 'testrow ts-open'; }" in js
           and "'74.34': [" in js)
     check("v74.33 (boss: 'remove same as the hero number and salary follows ... amount.'): the Free cash row has no sub-label and the cycle footnote is just 'Estimate — pace & one-offs excluded.'",
-          "<div class=\"lab ind\">Free cash</div>" in js  # v75.49 retarget: no (i)
+          "dayMonth(p.earlySalary.end) : 'Free cash') + '</div>" in js
           and "Salary follows the target cycle" not in js
           and "'<p class=\"cbnote\">" not in js and "'daily spending not included') + '</p>'" in js  # v75.07: one-offs are in the estimate; v75.12: the note sits under the graph
           and "'74.33': [" in js)
     check("v74.32 (boss: 'in hero card, remove all cards; Plan dues · N due on one row'): the This-cycle Cards owed row has no 'all cards' sub-label and the Plan dues row reads 'Plan dues · N due' (no sub-label)",
           "Cards owed' + (p.cardOwed > 0.004 ? '' : '<small>no cards</small>') + '</div>" in js
-          and "Plan dues \u00b7 ' + p.planCount + ' due</div>" in js
+          and "'Plan dues \u00b7 ' + p.planCount + ' due'" in js
           and "'all cards' : 'no cards'" not in js
           and "'74.32': [" in js)
     check("v74.31 (boss: 'on the app bot opened, move it down the same space length added to the top'): the coach sheet starts at 66px (40 + the 26px v74.27 added to the header)",
@@ -2627,14 +2627,14 @@ def main():
           and ".prow .pl-name{font-size:13.5px;font-weight:500;text-decoration:line-through}" in html
           and "'73.99': [" in js)
     check("v73.98 (boss: 'whenever a salary is logged ahead of the next cycle, the headroom recomputes x/day based on (date of salary logged to end of next cycle)'): the headroom window is headroomWindow() — when the cycle's salary landed EARLY (cycleDataFor.received: a qualifying cash_in dated strictly inside the cycle, the second scan now catches post-payday+2 early-next-cycle paydays too), the per-day headroom + days-left run from the received date to the END OF THE NEXT cycle (new Date(m+1, sday-1)) instead of diluting across the current cycle; no early payday = the current cycle verbatim. The strip title names the early window ('Early salary ...'). Smoke PART 41: baseline window == cycle, an in-cycle early salary flips early=true / start=today / end=next cycle end / cycleDaysLeft + Headroom cell + title follow, delete falls back. ALSO: the smoke calendar drift is fixed — the seed's monthly Gym plan re-anchors to the live cycle (PART 10) and every date the PART 10/11/13/14/15 assertions need is computed from the live clock, so the suite passes on any day",
-          "function headroomWindow() {" in js
+          "function headroomWindow(current) {" in js
           and "headroomWindow: headroomWindow" in js
           and "headroomWindow: hwI" in js  # v74.11 successor: computed once
           and "var hwI = headroomWindow();" in js  # v74.11 successor
           and "var hwT = d.headroomWindow;" in js
           and "'Early salary \\u00b7 '" in js  # the strip title names the early window (literal \u00b7 in the source)
           and "Early salary" in js  # (plain substring — immune to escape-sequence interpretation)
-          and "if (d <= hi || d > w.end) return;" in js  # the second received scan (post-payday+2, in-cycle)
+          and "if (d <= hi || d > w.end) return;" in js
           and "'73.98': [" in js)
     check("v73.80 (boss: 'replace Category with Pay to / Paid with on the Pay card sheet'): the Pay card sheet's Category is GONE — it is two picks instead: Pay to (f_payto: the card being paid, bare names, cards only) and Paid with (f_paywith: the cash/debit funder, TYPE::Name, debits + Cash only). setAddMode swaps the fields (updateAddModeFields); the payoff still lands on the CARD (account = the card name, the v72.42 rule: owed drops, free UNTOUCHED, raw liquid drops) and the funder rides the record (t.payWith) + the ledger row (e.w), which renders both sides ('to: <card> · from: <funder>'); payWithOf resolves the funder for fresh + legacy rows; the edit sheet is Spend-shaped and shows the funder read-only (paywithNote), and a re-save keeps it",
           "function seedPayTo()" in js
@@ -2751,6 +2751,10 @@ def main():
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
           and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
+    check("v75.91: salary coverage is saved and preserved on import; early salary reserves next-cycle plans and savings, extends the hero, and never adds an already received salary to the peek",
+          'id="f_salaryCycle"' in html and "#addForm #f_salaryCycle:not(:disabled){display:block!important}" in html
+          and "r.salaryCycle = t.salaryCycle" in js and "function earlySalaryReserve(window, savings)" in js
+          and "withSal && !salReceived" in js and "PART 122: early salary funds the next cycle" in smoke)
     check("v75.90 (boss: 'make settings page pop lower in the page so theres not much empty space at the bottom'): the Settings sheet is as tall as its content, capped at full height",
           "#setSheet{height:auto}" in html and "'75.90': [" in js)
     check("v75.89 (boss: 'further simplify the ui look of settings and its subpages, mockup first' -> 'Yes, remove them'): Settings is two short groups of one-line rows with the value on the right (Your numbers one row; Cloud sync / Coach / Backup and restore pages; Theme switch inline); Coach holds the switches with the Worker and own key under Advanced; Backup holds the file actions; Cloud shows a status card, one Sync now button, plain rows and the passphrase box only when needed; Recover missing Owed, the gist page, goalPace and shadowLog are gone",

@@ -1,3 +1,12 @@
+## 2026-12-10 - Early salary implementation
+User instruction (verbatim):
+> build it. reserve the next cycle’s bills and savings when early salary lands, and test the Nov 23 + Dec 10 case so the hero spreads it through Jan 14 without counting the salary twice
+
+Interpretation: Implement the approved early-salary proposal. Verify the exact reported dates, immediate reservations, and the next-cycle projection.
+Status: complete in v75.91.
+- [x] Save and edit the salary's cycle from the coach chip or Add sheet. Confirm repeat payments by cycle or exact deposit, and support extra income and deposits already included in balances.
+- [x] Reserve the next cycle's bills and savings as soon as its salary arrives, itemize those deductions on Home, and count received pay once across the hero, chart, and peek.
+- [x] Full release gates passed. Smoke PART 122 verified November 23 and December 10 together, 36 days through January 14, one credit to cash, one set of deductions, legacy entries, rollover, edits, deletion, split pay, backup sanitization, and the sync merge.
 ## 2026-12-10 - Early salary behavior
 User instruction (verbatim):
 > plan how the app should behave when an early salary is logged:

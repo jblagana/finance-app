@@ -2816,7 +2816,10 @@
     if (data.xfer && (t.kind === 'cash_in' || t.kind === 'cash_out')) t.xfer = String(data.xfer).slice(0, 40);
     // v74.53 (stress test #5): logged from the salary chip = the salary, at
     // any amount (deductions, a half month, a bonus) — not only >= 90% of it
-    if (data.salary && t.kind === 'cash_in') t.salary = true;
+    if (t.kind === 'cash_in' && !t.xfer) {
+      if (data.salary || validSalaryCycle(data.salaryCycle)) t.salary = true;
+      if (validSalaryCycle(data.salaryCycle)) t.salaryCycle = data.salaryCycle;
+    }
     // v74.15 (logic review #7): an entry dated BEFORE its accounts last took in
     // real numbers (a reconcile / a balance typed in Settings) is already inside
     // those balances — counting it again took it off twice. It files
@@ -2835,7 +2838,11 @@
         // the just-added entry (removeTxnQuiet: no second toast, and the
         // money-log row + account adjustment go with it — the exact inverse
         // of add).
-        if (t.recordOnly) {
+        if (t.recordOnly && data.recordOnly === true) {
+          snack('Recorded ' + money(t.amount) + ' · already included in your account balance', function () {
+            removeTxnQuiet(t.id);
+          }, 'add');
+        } else if (t.recordOnly) {
           // v74.15: say what happened, and offer the opposite
           snack('Added ' + money(t.amount) + ' · ' + esc(t.category || t.account) + ' — recorded only: it\u2019s dated before you last set ' + esc(txnAccounts(t).join(' / ')) + ' from your real balance (' + esc(fmtDate(absD)) + '), so that balance already includes it',
             function () { countTxnAnyway(t.id); }, 'add', 'Count it');
@@ -3114,7 +3121,11 @@
     // the record's payWith (a fresh pick only happens on a fresh add).
     if (t.kind === 'card_payment' && o.payWith) t.payWith = o.payWith;
     if (o.recordOnly) t.recordOnly = true; // v74.15: an edit keeps it record-only
-    if (o.salary && t.kind === 'cash_in') t.salary = true; // v74.53: an edit keeps it the salary
+    if (t.kind === 'cash_in' && !o.xfer) {
+      var coverage = data.salaryCycle !== undefined ? data.salaryCycle : o.salaryCycle;
+      if (o.salary || data.salary || validSalaryCycle(coverage)) t.salary = true;
+      if (validSalaryCycle(coverage)) t.salaryCycle = coverage;
+    }
     if (o.xfer && (t.kind === 'cash_in' || t.kind === 'cash_out')) t.xfer = o.xfer; // v75.43: an edit keeps it a move leg
     if (o.cycle === 'next' && t.kind === 'card_charge' && t.account === o.account) t.cycle = 'next'; // v74.79: an edit keeps 'moved to the next bill' (same card) // v74.79: an edit (a note fix) kept dropping the NEXT CYCLE tag; a move to another card starts fresh
     state.txns[oIdx] = t; // in place — position preserved
@@ -3872,7 +3883,12 @@
     // Save button is the fast path, but nothing typed is ever dropped.
     if (openSheetEl && openSheetEl.id === 'numSheet' && baseDirty) commitBaseForm();
     // v71: closing the Add sheet leaves edit mode (title/button back to add).
-    if (openSheetEl && openSheetEl.id === 'addSheet') { exitTxnEdit(); salaryChipPending = false; } // v74.53
+    if (openSheetEl && openSheetEl.id === 'addSheet') {
+      exitTxnEdit();
+      salaryCoveragePick = '';
+      var already = byId('f_salaryRecorded');
+      if (already) already.checked = false;
+    }
     if (openSheetEl && openSheetEl.id === 'liveSheet') { // v75.80: an untouched field gets its box + pencil back
       if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); } // reconChanged = the existing save check
     }
@@ -3959,7 +3975,7 @@
     syncScrollLock(); // v74.59: the page behind stays put
     if (id === 'numSheet') { numView = null; numFromSet = false; numScroll = {}; numBackLabel(); renderBaseEditor(); } // v74.42: opens on the overview
     else if (id === 'setSheet') { var rtn = setReturning; setReturning = false; renderBaseStatus(); backupSelSync(); renderSetMeta(); setPage('', rtn ? { restore: true } : { fresh: true }); } // v72.23: show the stored "what to include"; v74.44: opens on the main page
-    else if (id === 'addSheet') { renderAddChips(); addAmtEq(byId('f_amount') || { value: '' }); } // v74.24 chips; v74.43: the "= ₱…" hint follows the CURRENT amount (no stale "= ₱500")
+    else if (id === 'addSheet') { renderAddChips(); renderSalaryCoverage(); addAmtEq(byId('f_amount') || { value: '' }); } // v74.24 chips; v74.43: the "= ₱…" hint follows the CURRENT amount (no stale "= ₱500")
     // a11y: move focus into the sheet (first field, else first control).
     // The Settings and Your-numbers sheets are skipped: they hold many text
     // inputs and an auto-focus would pop the keyboard on open.
@@ -5489,6 +5505,9 @@
     if (startD > p) startD = dayInMonth(p.getFullYear(), p.getMonth() - 1, sd);
     return startD.getFullYear() + '-' + (startD.getMonth() < 9 ? '0' : '') + (startD.getMonth() + 1);
   }
+  function validSalaryCycle(month) {
+    return typeof month === 'string' && (month === 'extra' || /^\d{4}-(0[1-9]|1[0-2])$/.test(month));
+  }
   function cycleDataFor(month, b) {
     b = b || state.base || {};
     var today = todayISO();
@@ -5511,7 +5530,7 @@
     if (hi > w.end) hi = w.end;
     var received = null;
     state.txns.forEach(function (t) {
-      if (t.kind !== 'cash_in' || t.xfer) return; // v75.43: a move is never the salary
+      if (t.kind !== 'cash_in' || t.xfer || t.salaryCycle) return;
       var amt = Number(t.amount) || 0;
       if (amt <= 0) return;
       if (!t.salary && (!(expected > 0) || amt < 0.9 * expected)) return; // v74.13: no salary set = nothing is "the salary" (a P150 refund read as an early payday); v74.53: the chip's salary always is
@@ -5535,7 +5554,7 @@
       // is the next cycle's salary arriving early — it wins over the
       // early-payday one above.
       state.txns.forEach(function (t) {
-        if (t.kind !== 'cash_in' || t.xfer) return; // v75.43: a move is never the salary
+        if (t.kind !== 'cash_in' || t.xfer || t.salaryCycle) return;
         var amt = Number(t.amount) || 0;
         if (amt <= 0) return;
         if (!t.salary && (!(expected > 0) || amt < 0.9 * expected)) return; // v74.13; v74.53
@@ -5545,7 +5564,7 @@
       });
     } else {
       state.txns.forEach(function (t) {
-        if (t.kind !== 'cash_in' || t.xfer) return; // v75.43: a move is never the salary
+        if (t.kind !== 'cash_in' || t.xfer || t.salaryCycle) return;
         var amt = Number(t.amount) || 0;
         if (amt <= 0) return;
         if (!t.salary && (!(expected > 0) || amt < 0.9 * expected)) return; // v74.13; v74.53
@@ -5563,6 +5582,23 @@
       // the next salary arriving early) or the balances' as-of already holds this cycle's salary.
       var asOf0 = !!(b.as_of && String(b.as_of) >= w.start);
       if (received && (received.date <= isoAdd(w.start, 10) || (!asOf0 && received.date < isoAdd(w.end, -4)))) received.late = true;
+    }
+    // Coverage is authoritative for new deposits. Only unassigned legacy
+    // rows use the old date windows. Split deposits add up within one cycle.
+    var assigned = null;
+    state.txns.forEach(function (t) {
+      if (t.kind !== 'cash_in' || t.xfer || t.salaryCycle !== month || !t.date || t.date > today || !(t.amount > 0)) return;
+      if (!assigned) assigned = { date: t.date, amount: 0, id: t.id, explicit: true };
+      if (t.date < assigned.date) { assigned.date = t.date; assigned.id = t.id; }
+      assigned.amount = r2(assigned.amount + Number(t.amount));
+    });
+    if (assigned) {
+      if (received && (received.late || received.date <= w.start)) {
+        assigned.amount = r2(assigned.amount + received.amount);
+        if (received.date < assigned.date) { assigned.date = received.date; assigned.id = received.id; }
+      }
+      if (assigned.date > w.start) assigned.late = true;
+      received = assigned;
     }
     var receivedId = received ? received.id : null;
     // spend this cycle (the one spend rule, v72.44 — prepays are not spend).
@@ -5644,18 +5680,18 @@
   // A received date BEFORE the cycle start (the seed's Oct-10 salary for the
   // Oct-15..Nov-14 cycle) is the PREVIOUS cycle's payday — it does not
   // trigger the window.
-  function headroomWindow() {
-    var cd = cycleData();
+  function headroomWindow(current) {
+    var cd = current || cycleData();
     if (!cd) return null;
+    var next = cycleDataFor(cycleMonthAdd(cd.month, 1), state.base);
+    var early = next.received, today = todayISO();
+    if (early && early.date <= today && early.date < next.start &&
+        (early.explicit || (early.date >= cd.start && (!cd.received || early.date > cd.received.date || !cd.received.late)))) {
+      return { start: early.date, end: next.end, early: true, received: early, cycle: next };
+    }
     var rec = cd.received;
-    if (rec && !rec.late && rec.date > cd.start && rec.date < cd.end) { // v74.78: a LATE salary is this cycle's, not the next one early
-      // cd.month is the ISO month BEFORE the cycle start (cycle = month+1
-      // sday .. month+1 sday-1), so the NEXT cycle end = new Date(y, m+1,
-      // sday-1) — one month past the current cycle end.
-      var np = String(cd.month).split('-');
-      var nEnd = dayInMonth(Number(np[0]), Number(np[1]) + 1, cd.sday); // v74.10: the payday after next, clamped...
-      nEnd.setDate(nEnd.getDate() - 1); // ...minus a day
-      return { start: rec.date, end: localISO(nEnd), early: true, received: rec };
+    if (rec && !rec.explicit && !rec.late && rec.date > cd.start && rec.date <= cd.end && rec.date <= today) {
+      return { start: rec.date, end: next.end, early: true, received: rec, cycle: next };
     }
     return { start: cd.start, end: cd.end, early: false, received: rec };
   }
@@ -5768,6 +5804,12 @@
     var cdM = cycleDataFor(m, b), rate = tot / days;
     return { amt: r2(rate * (diffDays(cdM.start, cdM.end) + 1)), src: 'spent', n: n, rate: r2(rate), days: days };
   }
+  function earlySalaryReserve(window, savings) {
+    if (!window || !window.early) return null;
+    var plans = planWindowTotal(window.cycle);
+    var saving = potWindowTotal(window.cycle, savings);
+    return { end: window.end, received: window.received, plans: plans, saving: saving, total: r2(plans.total + saving.total) };
+  }
   function cycleProjection(mode, salMode, off) {
     var b = state.base;
     if (!b) return null;
@@ -5777,11 +5819,12 @@
       // two or more cycles ahead: carry the cycle before it (one source - the same function, one step back)
       var prevP = cycleProjection('next', salMode, off - 1);
       var mK = cycleMonthAdd(nowM, off), cdK = cycleDataFor(mK, b);
-      var withK = salMode !== 'without', salK = withK ? cdK.expected : 0;
+      var receiptK = cdK.received && cdK.received.date <= todayISO() ? cdK.received : null;
+      var withK = salMode !== 'without', salK = withK && !receiptK ? cdK.expected : 0;
       var pwK = planWindowTotal(cdK), potK = potWindowTotal(cdK), evK = everydayFor(mK);
       return { mode: 'next', off: off, month: mK, start: cdK.start, end: cdK.end, sday: cdK.sday,
         free: prevP.free, carry: prevP.net, liquid: prevP.liquid, cardOwed: 0, friendOwed: 0, otherOut: 0, planShare: 0, savingHeld: 0,
-        salary: r2(cdK.expected), salaryReceived: false, salaryInFree: false, withSalary: withK, salaryAdded: r2(salK),
+        salary: r2(cdK.expected), salaryReceived: !!receiptK, salaryReceipt: receiptK, withSalary: withK, salaryAdded: r2(salK),
         salaryPending: 0, salaryPendingInfo: null, plans: r2(pwK.total), planCount: pwK.count, planItems: pwK.items,
         potTotal: r2(potK.total), potItems: potK.items, everyday: evK.amt, everydaySrc: evK.src, everydayN: evK.n, everydayRate: evK.rate,
         net: r2(prevP.net + salK - pwK.total - potK.total - evK.amt) };
@@ -5818,8 +5861,6 @@
     var cardOwed = (es && es.card_owed != null) ? Number(es.card_owed) || 0 : 0;
     // the salary: expected for the TARGET cycle (override-aware)
     var salExpected = cd.expected;
-    var salReceived = !!(cd.received && cd.received.amount > 0);
-    var salInFree = (mode === 'this') && salReceived; // already inside the as-of-today free
     var withSal = (mode === 'this') ? true : (salMode !== 'without');
     // the plans landing in the window (the v73.16 resolver: forks count,
     // skips don't, paid occurrences deduct their live remainder)
@@ -5846,22 +5887,28 @@
     // this cycle's plans are already netted out of it, so they are never
     // deducted twice), computed with the SAME helper as the window being
     // projected (one source, no drift between the two windows).
-    var thisCd = cycleDataFor(currentCycleMonth(b, todayISO()), b);
-    var heldS = savingData().total; // v74.65: the set-aside comes off this cycle's free and carries into the next
+    var thisCd = mode === 'this' ? cd : cycleDataFor(nowM, b);
+    var savings = savingData(), heldS = savings.total;
+    var early = earlySalaryReserve(headroomWindow(thisCd), savings);
+    var receipt = (mode === 'next' && early) ? early.received : cd.received;
+    if (receipt && receipt.date > todayISO()) receipt = null;
+    var salReceived = !!receipt;
     var thisNet = r2(free - planWindowTotal(thisCd).total - heldS);
     // v74.78: Salary pending — the hero counts this cycle's expected salary
     // inside the grace days, so THIS cycle's net (and the carry into the
     // peek) does too; the rows show it as its own line so the bridge holds.
-    var pendAdd = (thisCd && thisCd.pending && thisCd.pending.active) ? thisCd.pending.expected : 0;
+    var pendAdd = (!early && thisCd.pending && thisCd.pending.active) ? thisCd.pending.expected : 0;
     thisNet = r2(thisNet + pendAdd);
     var carry = (mode === 'next') ? thisNet : 0;
-    var salAdded = (mode === 'next') ? (withSal ? salExpected : 0) : 0;
+    var salAdded = (mode === 'next' && withSal && !salReceived) ? salExpected : 0;
     // v74.69 (boss: 'does the saving for accounted in the next cycle peek' -> ok): the pots' top-ups that fall in the
     // NEXT window come off the peek as if you tap Add (the dues are counted before they're paid the same way); the
     // set-aside so far is already inside the carry
-    var potW = (mode === 'next') ? potWindowTotal(cd) : { total: 0, items: [] };
+    var potW = (mode === 'next') ? (early ? early.saving : potWindowTotal(cd, savings)) : { total: 0, items: [] };
     var evN = (mode === 'next') ? everydayFor(m) : { amt: 0, src: 'none', n: 0 }; // v75.47: everyday spending in the cycle ahead
-    var net = (mode === 'this') ? thisNet : r2(carry + salAdded - planTotal - potW.total - evN.amt);
+    // The peek carries cash before the next-cycle reservations so its
+    // rows can itemize those same obligations without taking them twice.
+    var net = (mode === 'this') ? r2(thisNet - (early ? early.total : 0)) : r2(carry + salAdded - planTotal - potW.total - evN.amt);
     // v73.44: the THIS-cycle informational rows (liquid / cards owed / other
     // outflows / plan dues) must SUM EXACTLY to the hero. The hero =
     // effectiveFree − planShare (planShare = cyclePlanDeduction = the hero's
@@ -5881,7 +5928,7 @@
       liquid: r2(liquid), cardOwed: r2(cardOwed), friendOwed: r2(friendOwed), otherOut: r2(otherOut),
       planShare: planShare,
       savingHeld: r2(heldS), // v74.65
-      salary: r2(salExpected), salaryReceived: salReceived, salaryInFree: salInFree,
+      salary: r2(salExpected), salaryReceived: salReceived, salaryInFree: salReceived, salaryReceipt: receipt, earlySalary: early,
       withSalary: withSal, salaryAdded: r2(salAdded),
       salaryPending: (mode === 'this') ? r2(pendAdd) : 0, // v74.78: the not-yet-landed salary the hero counts
       salaryPendingInfo: (thisCd && thisCd.pending) || null,
@@ -6131,10 +6178,10 @@
     updatePlanLinkChip();
   }
   // v74.69: the top-ups the pots will ask for inside a window (not yet added, not skipped), capped at each goal
-  function potWindowTotal(cd) {
+  function potWindowTotal(cd, savings) {
     var out = { total: 0, items: [] };
     if (!cd) return out;
-    savingData().items.forEach(function (it) {
+    (savings || savingData()).items.forEach(function (it) {
       if (it.type === 'one') { // v74.71: a Saving-for one-off whose cycle is this window starts coming off here
         if (!it.started && !it.bought && !it.skip && it.date >= cd.start && it.date <= cd.end) { out.total += it.amount; out.items.push({ name: it.p.name, date: it.date, amount: it.amount, starts: true }); }
         return;
@@ -6845,11 +6892,12 @@
     var cycI = cycleData();
     var paceC = cycI ? cycI.pace : pace; // the cycle's spend per elapsed day (calendar pace when there is no cycle)
     var savingI = savingData(); // v74.65: what Saving-for holds back (one-offs in full, pots as filled)
-    var freeNetI = r2(free - planDeduct - savingI.total);
+    var earlyI = earlySalaryReserve(hwI, savingI);
+    var freeNetI = r2(free - planDeduct - savingI.total - (earlyI ? earlyI.total : 0));
     // v74.78: Salary pending — inside the grace days the free cash counts the
     // expected salary (the new cycle's dues are already deducted above).
     // freeNetRaw keeps the honest number (the hero's "without it" line).
-    var pendI = cycI ? cycI.pending : null;
+    var pendI = cycI && !earlyI ? cycI.pending : null;
     var freeNetRawI = freeNetI;
     if (pendI && pendI.active) freeNetI = r2(freeNetI + pendI.expected);
     return {
@@ -6878,7 +6926,7 @@
       // in-cycle, the money covers received-date → end of the NEXT cycle, so
       // the per-day headroom divides by that shorter stretch.
       cycleDaysLeft: cycDays, // v74.11: computed once above (the same window the strip uses)
-      headroomWindow: hwI // v73.98: the strip title + the smoke read it
+      headroomWindow: hwI, earlySalary: earlyI
     };
   }
   // ---------- Phase 5: unified coach card (narrative + attention rows + one-tap actions) ----------
@@ -6927,6 +6975,7 @@
     updateCashbackRow();
     updateChargeHint();
     if (m === 'salary') { var fc = byId('f_category'); if (fc) fc.value = 'Salary'; } // v75.43: the salary chip opens on Salary
+    renderSalaryCoverage();
     renderAddChips(); // v74.24 look upgrade: the chip rows follow the field swap
   }
   // v74.24 look upgrade: the Add sheet's chip rows mirror the (hidden) selects —
@@ -7062,7 +7111,7 @@
   function chipAttr(rw) {
     return rw.act === 'prepay'
       ? rw.payload.amount + '|' + rw.payload.date + '|' + rw.payload.day + '|' + esc(rw.payload.card || '')
-      : rw.payload.amount + '|' + rw.payload.date + '|' + rw.payload.sday;
+      : rw.payload.amount + '|' + rw.payload.date + '|' + rw.payload.sday + '|' + (rw.payload.cycleMonth || '');
   }
   // v73.19: the row-chip handler bodies (exported — the smoke drives them
   // without a DOM). The row IS the chip: tapping it opens the Add sheet
@@ -7087,16 +7136,59 @@
     var exp = Number(state.base && state.base.salary) || 0, best = null;
     (state.txns || []).forEach(function (t) {
       if (t.kind !== 'cash_in' || t.xfer || debits.indexOf(t.account) < 0) return;
-      if (!(t.salary || (exp > 0 && (Number(t.amount) || 0) >= 0.9 * exp))) return;
+      if (t.salaryCycle === 'extra' || !(t.salary || (exp > 0 && (Number(t.amount) || 0) >= 0.9 * exp))) return;
       if (!best || String(t.date) > String(best.date)) best = t;
     });
     return best ? best.account : (debits[0] || 'Cash');
   }
-  var salaryChipPending = false; // v74.53: the Add sheet was opened from the salary chip
+  var salaryCoveragePick = '';
+  function salaryCoverageVisible() {
+    var cat = byId('f_category'), acc = byId('f_account');
+    var inferred = editingTxn && (editingTxn.salary ||
+      (expectedSalaryFor(String(editingTxn.date).slice(0, 7), state.base || {}) > 0 && salaryIsTxn(editingTxn)));
+    return addMode !== 'prepay' && (!acc || String(acc.value).indexOf('CARD::') !== 0) &&
+      (editingTxn ? editingTxn.kind === 'cash_in' && !editingTxn.xfer : addMode === 'moneyin') &&
+      ((cat && cat.value === 'Salary') || !!inferred);
+  }
+  function suggestSalaryCoverage(date) {
+    var b = state.base || {}, month = currentCycleMonth(b, date);
+    var current = cycleDataFor(month, b), next = cycleDataFor(cycleMonthAdd(month, 1), b);
+    if (editingTxn) {
+      if (next.received && next.received.id === editingTxn.id && editingTxn.date < next.start) return next.month;
+      if (current.received && current.received.id === editingTxn.id && !current.received.late && editingTxn.date > current.start) return next.month;
+      return month;
+    }
+    var settled = current.received && (current.received.late || current.received.explicit || current.received.date <= current.start) &&
+      (current.received.amount + 0.005 >= current.expected || !current.received.explicit);
+    if ((settled || (b.as_of && b.as_of >= current.start)) && !next.received) return next.month;
+    return month;
+  }
+  function renderSalaryCoverage() {
+    var row = byId('salaryCoverageRow'), select = byId('f_salaryCycle');
+    if (!row || !select) return;
+    var show = salaryCoverageVisible();
+    row.style.display = show ? '' : 'none';
+    select.disabled = !show;
+    var recorded = byId('salaryRecordedRow'), checkbox = byId('f_salaryRecorded');
+    if (recorded) recorded.style.display = show && !editingTxn ? '' : 'none';
+    if (checkbox) checkbox.disabled = !show || !!editingTxn;
+    if (!show) return;
+    var date = (byId('f_date') || {}).value || todayISO();
+    var month = currentCycleMonth(state.base, date), day = salaryDayOf(state.base);
+    var picked = salaryCoveragePick || (editingTxn && editingTxn.salaryCycle) || suggestSalaryCoverage(date);
+    var options = [cycleMonthAdd(month, -1), month, cycleMonthAdd(month, 1)];
+    if (validSalaryCycle(picked) && picked !== 'extra' && options.indexOf(picked) < 0) options.push(picked);
+    select.innerHTML = options.sort().map(function (m) {
+      var w = cycleWindow(m, day);
+      return '<option value="' + m + '">' + esc(dayMonth(w.start) + ' – ' + dayMonth(w.end) + ' ' + w.end.slice(0, 4)) + '</option>';
+    }).join('') + '<option value="extra">Extra income</option>';
+    select.value = picked;
+  }
   function salaryRowChip(attr) {
     var parts = String(attr).split('|');
     prefillAdd(Number(parts[0]) || 0, parts[1], 'Salary (the ' + ordinal(Number(parts[2]) || 15) + ')', 'CASH::' + salaryAccountGuess(), 'salary');
-    salaryChipPending = true; // the entry it logs IS the salary (any amount)
+    salaryCoveragePick = validSalaryCycle(parts[3]) ? parts[3] : suggestSalaryCoverage(parts[1] || todayISO());
+    renderSalaryCoverage();
   }
   // v73.22 (user: 'the plan rows still have unclickable chips'): the plan-chip
   // handler body. v73.18 shipped it ONLY as the window.FinApp export property
@@ -8595,6 +8687,7 @@
     // without it; past the grace the honest number shows and says why.
     var spS = d && d.salaryPending;
     var spLine = '';
+    if (d && d.earlySalary) chip = '<div class="hero-sp">' + (free < 0 ? 'Shortfall through ' : 'Funded through ') + '<b>' + dayMonth(d.earlySalary.end) + '</b></div>';
     if (spS && spS.active) spLine = 'Counting your <b>' + money(spS.expected) + '</b> salary (not in yet) until ' + dayMonth(spS.graceEnd) + ' · without it <b>' + money(d.freeNetRaw) + '</b>';
     else if (spS && spS.late) spLine = spS.ended ? 'You stopped counting the salary — the free cash shows what you have. Log it when it lands.' : 'Salary ' + spS.daysLate + ' day' + (spS.daysLate === 1 ? '' : 's') + ' late — no longer counted. Log it when it lands.';
     // v74.90: Extend / End the grace for this cycle, right on the line
@@ -8659,7 +8752,7 @@
     if (!p) { el.style.display = 'none'; return; }
     var tag = peekName(off).toUpperCase();
     var tagCls = mode === 'next' ? 'next' : 'this';
-    var win = dayMonth(p.start) + ' → ' + dayMonth(p.end);
+    var win = mode === 'this' && p.earlySalary ? dayMonth(todayISO()) + ' → ' + dayMonth(p.earlySalary.end) : dayMonth(p.start) + ' → ' + dayMonth(p.end);
     var seg = function (on) { return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + on + '</button>'; };
     var rows = '';
     if (mode === 'this') {
@@ -8716,7 +8809,7 @@
       // hero); the sub-rows come from p.planItems (the same window walk).
       if (p.planShare > 0.004) {
         var openThis = !!state.cbPlansOpen;
-        rows += '<div class="cbrow cbplans" id="cbPlansRow" role="button" tabindex="0" aria-expanded="' + (openThis ? 'true' : 'false') + '"><div class="lab"><span class="chev' + (openThis ? ' open' : '') + '">▸</span>Plan dues · ' + p.planCount + ' due</div><div class="amt minus">− ' + money(p.planShare) + '</div></div>';
+        rows += '<div class="cbrow cbplans" id="cbPlansRow" role="button" tabindex="0" aria-expanded="' + (openThis ? 'true' : 'false') + '"><div class="lab"><span class="chev' + (openThis ? ' open' : '') + '">▸</span>' + (p.earlySalary ? 'Plans due through ' + dayMonth(p.end) : 'Plan dues · ' + p.planCount + ' due') + '</div><div class="amt minus">− ' + money(p.planShare) + '</div></div>';
         if (openThis) {
           var itemsT = p.planItems || [];
           var moreOpenT = !!state.cbPlansMore;
@@ -8738,8 +8831,18 @@
           return '<div class="cbsub"><span class="sl">' + esc((it.p && it.p.name) || 'Saving') + (nd ? (it.type === 'pot' ? ' · next ' : ' · ') + dayMonth(nd) : '') + '</span><span class="sv">' + money(it.held) + '</span></div>';
         }).join('') + '</div>';
       }
+      if (p.earlySalary && p.earlySalary.total > 0.004) {
+        var reserve = p.earlySalary;
+        var reservedItems = reserve.plans.items.concat(reserve.saving.items.map(function (item) {
+          return { name: item.name + ' · Saving for', date: item.date, amount: item.amount };
+        })).sort(function (a, b) { return a.date.localeCompare(b.date); });
+        rows += '<details class="cbreserve"><summary class="cbrow"><span class="lab">Set aside through ' + dayMonth(reserve.end) + '</span><span class="amt minus">− ' + money(reserve.total) + '</span></summary>' +
+          '<div class="cbsubwrap">' + reservedItems.map(function (item) {
+            return '<div class="cbsub"><span class="sl">' + esc(item.name) + ' · ' + dayMonth(item.date) + '</span><span class="sv">' + money(item.amount) + '</span></div>';
+          }).join('') + '</div></details>';
+      }
       var dInner = rows.slice(dStart), dTotal = r2(p.liquid + (p.salaryPending || 0) - p.net); // the group's total = exactly what the rows inside take off
-      var dCount = [p.cardOwed, p.friendOwed, p.otherOut, p.planShare, p.savingHeld].filter(function (v) { return v > 0.004; }).length;
+      var dCount = [p.cardOwed, p.friendOwed, p.otherOut, p.planShare, p.savingHeld, p.earlySalary && p.earlySalary.total].filter(function (v) { return v > 0.004; }).length;
       rows = rows.slice(0, dStart);
       if (dInner) {
         var dOpen = !!state.cbDeductOpen;
@@ -8747,7 +8850,7 @@
         if (dOpen) rows += '<div class="cbgroup">' + dInner + '</div>';
       }
       if (p.salaryPending > 0.004) rows += '<div class="cbrow"><div class="lab ind">Salary · not in yet</div><div class="amt">+ ' + money(p.salaryPending) + '</div></div>'; // v74.78; v74.98: no 'counted until' (the hero line says it)
-      rows += '<div class="cbrow cbfree"><div class="lab ind">Free cash</div><div class="amt ' + (p.net < 0 ? 'minus' : '') + '">' + money(p.net) + '</div></div>';
+      rows += '<div class="cbrow cbfree"><div class="lab ind">' + (p.earlySalary ? 'Free cash through ' + dayMonth(p.earlySalary.end) : 'Free cash') + '</div><div class="amt ' + (p.net < 0 ? 'minus' : '') + '">' + money(p.net) + '</div></div>';
       // v74.97: what friends owe you — below Free cash, not part of it (tap for who)
       var odR = owedHeroData();
       if (odR.owedIn > 0.004) {
@@ -8761,8 +8864,11 @@
       // This cycle - what you start with (Carried over, the salary), ONE folded Coming out (plan dues, Saving for,
       // everyday spending) and the end in the Free cash row's style. v73.36: the carry is this cycle's free cash.
       rows += '<div class="cbrow"><div class="lab ind">Carried over</div><div class="amt' + (p.carry < 0 ? ' minus' : '') + '">' + money(p.carry) + '</div></div>';
-      if (p.salary > 0) rows += p.withSalary
-        ? '<div class="cbrow"><div class="lab ind">Salary · the ' + ordinal(p.sday) + '</div><div class="amt plus">+ ' + money(p.salary) + '</div></div>'
+      if (p.salaryReceipt) rows += '<div class="cbrow mut"><div class="lab ind">Salary received ' + dayMonth(p.salaryReceipt.date) +
+        '<small>Already in cash' + (p.salaryReceipt.explicit && p.salaryReceipt.amount < p.salary - 0.004 ? ' · ' + money(p.salary - p.salaryReceipt.amount) + ' expected' : '') +
+        '</small></div><div class="amt">' + money(p.salaryReceipt.amount) + '</div></div>';
+      else if (p.salary > 0) rows += p.withSalary
+        ? '<div class="cbrow"><div class="lab ind">Salary · the ' + ordinal(p.sday) + '</div><div class="amt plus">+ ' + money(p.salaryAdded) + '</div></div>'
         : '<div class="cbrow mut"><div class="lab ind">Salary · not counted</div><div class="amt">0</div></div>';
       var nStart = rows.length;
       if (p.plans > 0.004) {
@@ -8820,7 +8926,7 @@
           '<button type="button" class="cbarr" data-step="1" aria-label="Later cycle"' + (off >= PEEK_MAX ? ' disabled' : '') + '>›</button>' +
         '</div>' +
       '</div>' +
-      (mode === 'next' ? '<div class="cbsegwrap" id="cbSegSalaryWrap"><div class="cbseg small" id="cbSegSalary" role="group" aria-label="Salary">' +
+      (mode === 'next' && !p.salaryReceived ? '<div class="cbsegwrap" id="cbSegSalaryWrap"><div class="cbseg small" id="cbSegSalary" role="group" aria-label="Salary">' +
         '<button type="button" data-m="with" class="' + (salMode === 'with' ? 'on' : '') + '" aria-pressed="' + (salMode === 'with' ? 'true' : 'false') + '">With salary</button>' +
         '<button type="button" data-m="without" class="' + (salMode === 'without' ? 'on' : '') + '" aria-pressed="' + (salMode === 'without' ? 'true' : 'false') + '">Without</button>' +
       '</div></div>' : '') +
@@ -8962,7 +9068,9 @@
       if (sd > dim2) sd = dim2;
       var salISO = iso(mm2.y, mm2.m, sd);
       if (salISO < today) { sd = salaryDayOf(bBase); continue; }
-      ev(salISO, expectedSalaryFor(mm2.y + '-' + (mm2.m < 10 ? '0' : '') + mm2.m, bBase));
+      var salCycle = cycleDataFor(salISO.slice(0, 7), bBase);
+      if (salCycle.received && salCycle.received.date <= today) continue;
+      ev(salISO, salCycle.expected);
       break;
     }
     // the step points: raw start, then every event in date order.
@@ -8982,7 +9090,7 @@
     var p = cycleProjection(isNext ? 'next' : 'this', state.peekMode === 'without' ? 'without' : 'with', isNext ? (off || 1) : 0);
     if (!p || !p.start || !p.end) return null;
     var today = todayISO();
-    var x0 = isNext ? p.start : today, end = p.end;
+    var x0 = isNext ? p.start : today, end = !isNext && p.earlySalary ? p.earlySalary.end : p.end;
     if (x0 > end) x0 = end;
     var groups = {};
     function add(date, label, amt, parts) {
@@ -9017,6 +9125,10 @@
       });
       Object.keys(byDate).forEach(function (d) { add(d, 'Cards owed', -byDate[d].t, byDate[d].join(' · ')); });
       if (p.savingHeld > 0.004) add(today, 'Saving for', -p.savingHeld, (savingData().items || []).filter(function (it) { return (Number(it.held) || 0) > 0.004; }).map(function (it) { return it.p.name + ' ' + pesoShort(it.held); }).join(' · '));
+      if (p.earlySalary) {
+        p.earlySalary.plans.items.forEach(function (it) { add(it.date, it.name, -it.amount); });
+        p.earlySalary.saving.items.forEach(function (it) { add(it.date, it.name + ' (Saving for)', -it.amount); });
+      }
       if (p.friendOwed > 0.004) add(today, 'To pay back', -p.friendOwed, friendOwedList().map(function (x) { return x.name + ' ' + pesoShort(x.amt); }).join(' · '));
       if (p.otherOut > 0.004) add(today, 'Other outflows', -p.otherOut, 'budgets · debts · sinking · one-offs');
     } else {
@@ -9338,9 +9450,10 @@
             ? 'Salary ' + money(pend0.expected) + ' not in yet (' + dl0 + ' past the ' + ordinal(cy0.sday) + ') — counted in your free cash until ' + dayMonth(pend0.graceEnd) + '. Tap when it lands.'
             : pend0.ended ? 'Salary ' + dl0 + ' late — you stopped counting it, so the free cash shows what you really have. Tap when it lands.' : 'Salary is ' + dl0 + ' late — no longer counted, so the free cash shows what you really have. Tap when it lands.',
           r: money(pend0.expected),
-          act: 'salary', payload: { amount: pend0.expected, date: d.today, sday: cy0.sday } });
-      } else if (sIn === 0 && !cy0.received) {
-        salT = { amt: cy0.expected, sIn: 0, sday: cy0.sday };
+          act: 'salary', payload: { amount: pend0.expected, date: d.today, sday: cy0.sday, cycleMonth: cy0.month } });
+      }
+      if (sIn === 0 && !cy0.received) {
+        salT = { amt: cy0.expected, sIn: 0, sday: cy0.sday, month: cy0.month };
       } else {
         var nd = parseISO(cy0.end); nd.setDate(nd.getDate() + 1); // v74.10: the next payday = the day after this cycle
         var nextISO = localISO(nd);
@@ -9348,7 +9461,7 @@
         if (sInN >= 1 && sInN <= 10) {
           var cyN = cycleDataFor(nextISO.slice(0, 7), state.base);
           if (cyN && cyN.expected > 0 && !cyN.received) {
-            salT = { amt: cyN.expected, sIn: sInN, sday: cyN.sday };
+            salT = { amt: cyN.expected, sIn: sInN, sday: cyN.sday, month: cyN.month };
           }
         }
       }
@@ -9361,7 +9474,7 @@
         rows.push({ cls: 'ok', tag: 'Salary',
           text: 'Salary ' + money(salT.amt) + ' lands on the ' + ordinal(salT.sday) + ' — ' + (salT.sIn === 0 ? 'today' : (salT.sIn === 1 ? 'tomorrow' : 'in ' + salT.sIn + ' days')) + '.',
           r: money(salT.amt),
-          act: 'salary', payload: { amount: salT.amt, date: d.today, sday: salT.sday } });
+          act: 'salary', payload: { amount: salT.amt, date: d.today, sday: salT.sday, cycleMonth: salT.month } });
       }
     }
     // v73.23 (boss: 'remove that salary cycle row'): the cycle-burn rows are
@@ -14442,6 +14555,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (t.recordOnly === true) r.recordOnly = true; // v74.15
       if (typeof t.xfer === 'string' && t.xfer && (t.kind === 'cash_in' || t.kind === 'cash_out')) r.xfer = t.xfer.slice(0, 40); // v75.43: a move leg survives import + sync
       if (t.salary === true) r.salary = true; // v74.78: the salary chip's flag survived nothing but local edits — an import dropped it
+      if (r.kind === 'cash_in' && !t.xfer && validSalaryCycle(t.salaryCycle)) { r.salaryCycle = t.salaryCycle; r.salary = true; }
       if (t.cycle === 'next') r.cycle = 'next'; // v74.79: the 'moved to the next bill' tag survives an import // v74.79: the card-charge NEXT CYCLE tag ("survives export/import" — the sanitizer dropped it)
       var pr = t.planRef;
       if (pr && typeof pr === 'object' && typeof pr.planId === 'string' && typeof pr.date === 'string') {
@@ -15473,12 +15587,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.90, live: new Date(2026, 11, 1, 20, 10) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.91, live: new Date(2026, 11, 10, 15, 36) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.91': ['Salary entries remember the cycle they cover. When payday comes early, Home sets aside the next cycle’s bills and savings and spreads your free cash through that cycle’s end. The next-cycle peek shows the pay as received.'],
     '75.90': ['Settings now opens only as tall as its rows, so there is no empty space under them; a longer page still scrolls.'],
     '75.89': ['Settings is simpler: one short list - Your numbers, Cloud sync, Coach, Backup and restore, then Theme, History, What\u2019s new, the tour and updates - each showing its current value.', 'The Coach switches live on the Coach page (Worker and your own key under Advanced); Back up, Restore and Export live on Backup and restore.', 'Gone: Recover missing Owed entries and the old GitHub gist page (Cloud sync covers both); the gist token saved on this phone is deleted.'],
     '75.88': ['Cloud sync: reconciling one account in the Wallet on your phone and another on your laptop no longer loses one of them - both corrections land after the devices sync.'],
@@ -17804,19 +17919,20 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       // chip re-rendered unlinked) can't happen: submit reads the CURRENT
       // ref, and the chip only holds it while its suggestion still matches.
       if (state.planLinkRef) payload.planRef = state.planLinkRef;
-      if (salaryChipPending && kind === 'cash_in' && !editingTxn) payload.salary = true; // v74.53 (stress test #5)
-      if (kind === 'cash_in' && !editingTxn && category === 'Salary') payload.salary = true; // v75.43: picking Salary makes it the salary at any amount
-      // v74.53 (stress test #14): a salary when one already landed within ~3 weeks asks first
-      if (!editingTxn && kind === 'cash_in') {
-        var expS = Number(state.base && state.base.salary) || 0;
-        var isSal = payload.salary || (expS > 0 && amount >= 0.9 * expS);
-        if (isSal) {
-          var dNew = parseISO(payload.date || todayISO()), dup = null;
-          (state.txns || []).forEach(function (x) {
-            if (x.kind !== 'cash_in' || x.xfer || !(x.salary || (expS > 0 && (Number(x.amount) || 0) >= 0.9 * expS))) return;
-            if (Math.abs((parseISO(x.date) - dNew) / 86400000) <= 20) dup = x;
-          });
-          if (dup && !window.confirm('You already logged a salary on ' + fmtDate(dup.date) + ' (' + money(dup.amount) + '). Log another one?')) return;
+      if (kind === 'cash_in' && salaryCoverageVisible()) {
+        var coverageEl = byId('f_salaryCycle'), recordedEl = byId('f_salaryRecorded');
+        if (payload.date > todayISO()) { alert('Enter the date the salary reached your account.'); return; }
+        payload.salary = true;
+        payload.salaryCycle = coverageEl && validSalaryCycle(coverageEl.value) ? coverageEl.value : suggestSalaryCoverage(payload.date);
+        if (!editingTxn && recordedEl && recordedEl.checked === true) payload.recordOnly = true;
+        var sameDeposit = !editingTxn && state.txns.some(function (t) {
+          return t.kind === 'cash_in' && !t.xfer && t.date === payload.date && t.account === name && Number(t.amount) === amount && salaryIsTxn(t, amount);
+        });
+        var alreadyPaid = !editingTxn && payload.salaryCycle !== 'extra' && cycleDataFor(payload.salaryCycle).received;
+        if (sameDeposit && !window.confirm('A salary with this date, account, and amount is already in the ledger. Save another entry?')) return;
+        if (alreadyPaid && !sameDeposit) {
+          var target = cycleWindow(payload.salaryCycle, salaryDayOf());
+          if (!window.confirm(dayMonth(target.start) + ' – ' + dayMonth(target.end) + ' already has ' + money(alreadyPaid.amount) + ' logged. Add this payment to that cycle?')) return;
         }
       }
       // v71: the same sheet doubles as the ledger editor — when an entry is
@@ -17854,7 +17970,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         // smiles for a beat (the flash reverts to the real mood on its own)
         if (!editId && (kind === 'cash_in' || kind === 'card_payment')) happyMoodFlash(1800);
         if (editId) exitTxnEdit();
-        salaryChipPending = false; // v74.53
         byId('f_amount').value = '';
         addAmtEq(byId('f_amount')); // v74.43: the cleared amount clears its "= ₱…" hint too
         byId('f_category').value = '';
@@ -17989,17 +18104,24 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (fm && fm.requestSubmit) fm.requestSubmit(); else { var sb = byId('addSubmit'); if (sb) sb.click(); }
     });
     var noteEl = byId('f_note'); // v68 item 1: learned merchant→category prefill
-    if (noteEl) noteEl.addEventListener('input', function () { autoCatFromNote(noteEl); updatePlanLinkChip(); });
+    if (noteEl) noteEl.addEventListener('input', function () {
+      var previousCategory = byId('f_category').value;
+      autoCatFromNote(noteEl);
+      if (byId('f_category').value !== previousCategory) renderSalaryCoverage();
+      updatePlanLinkChip();
+    });
     // v73.53: the cashback row follows the Paid-with pick (a card in Money in
     // reveals it; anything else hides it)
     var accEl = byId('f_account');
-    if (accEl) accEl.addEventListener('change', function () { updateCashbackRow(); updateChargeHint(); });
+    if (accEl) accEl.addEventListener('change', function () { updateCashbackRow(); updateChargeHint(); renderSalaryCoverage(); });
     // v73.17: the plan-link chip — the four fields that feed the
     // suggestion all re-run it (the chip is a SUGGESTION until tapped)
     var catEl = byId('f_category');
-    if (catEl) catEl.addEventListener('change', function () { updatePlanLinkChip(); });
+    if (catEl) catEl.addEventListener('change', function () { updatePlanLinkChip(); renderSalaryCoverage(); });
     var dtEl2 = byId('f_date');
-    if (dtEl2) dtEl2.addEventListener('change', function () { updatePlanLinkChip(); });
+    if (dtEl2) dtEl2.addEventListener('change', function () { updatePlanLinkChip(); renderSalaryCoverage(); });
+    var salaryCoverageEl = byId('f_salaryCycle');
+    if (salaryCoverageEl) salaryCoverageEl.addEventListener('change', function () { salaryCoveragePick = salaryCoverageEl.value; });
     var plc = byId('planLinkChip');
     if (plc) plc.onclick = function () {
       if (state.planLinkRef && planLinkSug &&
