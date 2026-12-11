@@ -2329,7 +2329,7 @@ def main():
           and "if (req.cache === 'no-store' || req.cache === 'reload') return;" in sw
           and "sessionStorage.setItem('fin.freshBoot', String(Date.now()));" in js
           and "var r = sessionStorage.getItem('fin.freshBoot');" in html
-          and "['app.js', 'chat.js', 'ai.js'].forEach(function (f) { document.write(" in html
+          and "['summary.js', 'app.js', 'chat.js', 'ai.js'].forEach(function (f) { document.write(" in html
           and "'74.39': [" in js)
     check("v74.38 (boss: 'in add expense sheet, make the part above the horizontal line (the one below the amount field) frozen'): the direction buttons + the amount + its = hint are one sticky block (#addTop) at the top of the Add sheet's scroll area; Category starts the scrolling part",
           '<div class="add-top" id="addTop">' in html

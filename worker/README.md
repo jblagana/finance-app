@@ -153,3 +153,41 @@ curl -i -X POST http://127.0.0.1:8787/ \
   -H "Origin: https://jblagana.github.io/finance-app" \
   -d '{"messages":[{"role":"user","content":"how are my finances?"}],"max_tokens":48}'
 ```
+
+## Optional private spending-summary relay
+
+This is separate from the coach and off unless both this relay and the app
+switch are configured. Use a dedicated Cloudflare Worker deployment or the
+existing one; it does not use the LLM or access Fin.AI Cloud Sync.
+
+1. In your own Google account, create a **private** spreadsheet with a tab
+   named exactly `FinAI summary`. Keep General access **Restricted** and use
+   a dedicated spreadsheet: the relay replaces cells A1:I6 on each update.
+2. Enable the Google Sheets API in a Google Cloud project. Use a dedicated
+   service account without project permissions and grant its email **Editor**
+   access to this spreadsheet only. Accounts subject to an organization
+   policy may need an administrator-approved authentication method.
+3. Configure the Worker with `ALLOWED_ORIGIN` for the Fin.AI host, the
+   `SUMMARY_SHEET_ID` (from the private Sheet's address), the dedicated
+   service-account JSON in secret `SUMMARY_GOOGLE_SERVICE_ACCOUNT`, and a
+   fresh 64-character lowercase hex token in secret `SUMMARY_WRITE_TOKEN`
+   (for example generate privately with `openssl rand -hex 32`). Use
+   `wrangler secret put` or the provider's secret manager and do not commit or
+   paste keys into chat. The token grants only the ability to overwrite the
+   fixed summary range via the relay; it cannot read the Sheet.
+4. From one primary device, open **Settings → Share spending summary**,
+   enter the relay URL ending in `/summary` and that dedicated write token,
+   then turn sharing on. Confirm an updated timestamp and four rows in the
+   private Sheet. Other devices remain off; there is no background sync while
+   the app is closed. Test with synthetic spending before enabling it on your
+   main ledger.
+
+The Sheet contains the current Monday-start week and three preceding weeks,
+with category spending in PHP and a UTC last-updated timestamp. Spend already
+recorded as a card charge is not counted again when paid. Transfers, income,
+repayments and other people's shares are excluded and unsupported custom
+categories go to Other. Do not log request bodies. Turning sharing off deletes
+the write token from that device and does not delete the existing Sheet rows.
+For remote revocation, rotate the relay token or remove the service account's
+Sheet access. To share with an assistant, have it read this one Sheet through
+your connected Drive account; keep the file restricted.

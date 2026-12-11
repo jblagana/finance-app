@@ -1,3 +1,12 @@
+## 2026-12-11 - Opt-in spending summary sync
+User instruction (verbatim):
+> Yes, add it
+
+Interpretation: Add the approved opt-in Fin.AI setting for one private Google Sheet; send only weekly spending totals by category and a sync timestamp while the app is open and online. Do not ship or enable access to real data until the private destination is configured.
+Status: implemented and verified on agent/spending-summary-sync; live release and private Sheet setup pending.
+- Verified the full release gate on an isolated, temporarily stamped copy and the settings flow in a mobile Chromium viewport using synthetic transactions and a mock relay.
+- No live Google credentials or finance records were used. The on-duty main pusher must add the release note at the actual release number.
+
 ## 2026-12-10 - "remove it i dont need it"
 Interpretation: Remove the "Already included in my account balance" checkbox from the salary form.
 Status: complete in v75.92. Removed the checkbox and its Add form handling. Full release gates passed, including the Nov 23 + Dec 10 early salary regression.

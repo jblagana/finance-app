@@ -75,6 +75,7 @@
         try { fn(); } catch (e) { console.warn('render', e); }
       });
     });
+    if (list.some(function (k) { return k === 'txn' || k === 'owed' || k === 'ui'; })) summarySoon();
     try { histCheck(); } catch (e) { console.warn('history', e); } // v74.74: record what changed
   }
 
@@ -5345,12 +5346,14 @@
     if (opt && opt.fresh) spScroll = {};
     else if (sb && !(opt && opt.restore)) spScroll[from] = sb.scrollTop;
     sh.setAttribute('data-sp', p || '');
+    if (p === 'summary') summaryPaint();
     if (p === 'news') renderWhatNew();
     if (p === 'hist') renderHistory(); // v74.74
     if (!p) renderSetMeta();
     scrollBack(sb, (!p && spScroll[''] != null) ? spScroll[''] : 0);
   }
   function renderSetMeta() {
+    var ss = byId('setSummaryV'); if (ss) ss.textContent = summaryRead().enabled ? 'On' : 'Off';
     var v = function (id) { var e = byId(id); return e ? String(e.value || '').trim() : ''; };
     var on = function (id) { var e = byId(id); return !!(e && e.checked); };
     var wv = byId('setWorkerV'); if (wv) wv.textContent = on('aiRemoteToggle') ? 'Online' : 'Rules only'; // v75.89
@@ -17412,6 +17415,112 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   }
   function render() { emit('ui'); renderHead(); if (typeof cloudSoon === 'function') cloudSoon(); if (window.__financeChat && window.__financeChat.refreshChips) window.__financeChat.refreshChips(); }
 
+  // Optional, foreground-only reporting. This config is not in backups or Cloud Sync.
+  var SUMMARY_PREF = 'fin.summary-sync.v1';
+  var summaryTimer = null, summaryInFlight = null, summaryLast = '', summaryCooldown = 0;
+  function summaryRead() {
+    try { return JSON.parse(localStorage.getItem(SUMMARY_PREF) || 'null') || {}; } catch (_) { return {}; }
+  }
+  function summaryStore(config) {
+    try { localStorage.setItem(SUMMARY_PREF, JSON.stringify(config)); return true; } catch (_) { return false; }
+  }
+  function summaryStatus(text) {
+    var n = byId('summaryStatus'), v = byId('setSummaryV');
+    if (n) n.textContent = text;
+    if (v) v.textContent = summaryRead().enabled ? 'On' : 'Off';
+  }
+  function summaryPaint() {
+    var c = summaryRead(), enabled = c.enabled === true, e = byId('summaryEnabled'), u = byId('summaryEndpoint'), t = byId('summaryToken'), b = byId('summaryNow');
+    if (e) e.checked = enabled;
+    if (u) { u.value = c.endpoint || ''; u.disabled = enabled; }
+    if (t) { t.value = ''; t.disabled = enabled; }
+    if (b) b.disabled = !enabled;
+    var stamp = c.syncedAt ? Date.parse(c.syncedAt) : NaN;
+    summaryStatus(!enabled ? 'Off. Nothing is shared.' : Number.isFinite(stamp) ? 'Last synced: ' + new Date(stamp).toLocaleString() : 'On. Waiting to sync.');
+  }
+  function summaryCancel() {
+    clearTimeout(summaryTimer);
+    summaryTimer = null;
+    if (summaryInFlight) summaryInFlight.abort();
+    summaryInFlight = null;
+    summaryLast = '';
+    summaryCooldown = 0;
+  }
+  function summarySoon() {
+    if (!state.adjLoaded || !window.FinSpendingSummary || !summaryRead().enabled || summaryTimer || summaryInFlight) return;
+    summaryTimer = setTimeout(function () { summaryTimer = null; summarySync(false); }, 1500);
+  }
+  async function summarySync(force) {
+    var c = summaryRead(), api = window.FinSpendingSummary;
+    if (!state.adjLoaded || !api || c.enabled !== true || !api.endpoint(c.endpoint) || !api.tokenOK(c.token) || summaryInFlight || document.visibilityState === 'hidden') return;
+    if (navigator.onLine === false) { summaryStatus('Offline. Will sync when you are back online.'); return; }
+    if (!force && Date.now() < summaryCooldown) return;
+    var body = api.build(state.txns, mlOwedIndex(), todayISO()), sig = JSON.stringify(body);
+    if (!force && sig === summaryLast) return;
+    var ctrl = new AbortController();
+    summaryInFlight = ctrl;
+    summaryCooldown = Date.now() + 60000;
+    var cutoff = setTimeout(function () { ctrl.abort(); }, 12000);
+    try {
+      summaryStatus('Syncing weekly totals…');
+      var response = await fetch(c.endpoint, {method:'POST', credentials:'omit', redirect:'error', signal:ctrl.signal,
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({token:c.token, version:body.version, weeks:body.weeks})
+      });
+      if (!response.ok) throw new Error('Summary upload failed');
+      var ack = await response.json(), current = summaryRead();
+      if (summaryInFlight !== ctrl || !current.enabled || current.endpoint !== c.endpoint || current.token !== c.token) return;
+      if (!ack.syncedAt || !Number.isFinite(Date.parse(ack.syncedAt))) throw new Error('Missing write confirmation');
+      summaryLast = sig;
+      current.syncedAt = ack.syncedAt;
+      summaryStore(current);
+      summaryStatus('Last synced: ' + new Date(ack.syncedAt).toLocaleString());
+    } catch (_) {
+      if (summaryInFlight === ctrl) summaryStatus('No update confirmed. Check the relay setup or try Sync now.');
+    } finally {
+      clearTimeout(cutoff);
+      if (summaryInFlight === ctrl) summaryInFlight = null;
+    }
+  }
+  function summaryBind() {
+    var e = byId('summaryEnabled'), u = byId('summaryEndpoint'), t = byId('summaryToken'), b = byId('summaryNow');
+    if (!e || !u || !t || !b || !window.FinSpendingSummary) return;
+    e.onchange = function () {
+      var api = window.FinSpendingSummary;
+      if (!e.checked) {
+        summaryCancel();
+        if (!summaryStore({enabled:false,endpoint:summaryRead().endpoint || ''})) {
+          summaryPaint();
+          summaryStatus('Could not disable sharing on this device. Revoke the relay token to stop it.');
+          return;
+        }
+        summaryPaint();
+        return;
+      }
+      var endpoint = api.endpoint(u.value), token = t.value.trim();
+      if (!endpoint || !api.tokenOK(token)) {
+        e.checked = false;
+        summaryStatus('Enter the HTTPS summary relay URL and its 64-character write token first.');
+        return;
+      }
+      if (!summaryStore({enabled:true,endpoint:endpoint,token:token})) {
+        e.checked = false;
+        summaryStatus('Could not save the setting. Nothing was shared.');
+        return;
+      }
+      summaryCancel();
+      summaryPaint();
+      summarySoon();
+    };
+    b.onclick = function () { summarySync(true); };
+    window.addEventListener('online', summarySoon);
+    window.addEventListener('storage', function (ev) {
+      if (ev.key === SUMMARY_PREF || ev.key === null) { summaryCancel(); summaryPaint(); summarySoon(); }
+    });
+    document.addEventListener('visibilitychange', summarySoon);
+    setInterval(summarySoon, 60000);
+    summaryPaint();
+  }
+
   // ---------- bridge for chat.js (the chat writes through the app's own actions) ----------
   window.FinApp = {
     heroSteps: heroSteps, // v75.12 (smoke)
@@ -17768,7 +17877,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       say(latest != null && latest > cur + 1e-9
         ? 'Updating v' + cur.toFixed(2) + ' \u2192 v' + latest.toFixed(2) + '\u2026'
         : 'You already have the latest (v' + cur.toFixed(2) + ') \u2014 restarting fresh anyway\u2026');
-      var files = ['./', './index.html', './app.js', './chat.js', './ai.js', './sw.js', './manifest.webmanifest'];
+      var files = ['./', './index.html', './summary.js', './app.js', './chat.js', './ai.js', './sw.js', './manifest.webmanifest'];
       return Promise.all(files.map(function (f) {
         return fetch(f, { cache: 'reload' }).then(function (r) { if (!r.ok) throw new Error(f + ' HTTP ' + r.status); });
       }));
@@ -18176,6 +18285,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // v75.89 (boss: 'Yes, remove them'): the gist sync is gone; its stored url + token are deleted from this phone
     try { localStorage.removeItem(SYNC_KEY); } catch (e0) {}
     cloudInit(); // v75.23
+    summaryBind();
     var ac = byId('addClose');
     if (ac) ac.onclick = closeSheets;
     var scb = byId('setClose');

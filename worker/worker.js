@@ -157,6 +157,84 @@ async function handleConn(request, env, origin) {
   return fail(400, 'unknown op', origin, env);
 }
 
+// One private Sheet, one fixed range. This path never calls the coach.
+var SUMMARY_GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+var SUMMARY_HEADER = ['Week of (Monday)', 'Food', 'Lifestyle', 'Transpo', 'Essentials', 'Fam', 'School', 'Other', 'Total (PHP)'];
+function summaryKeyCheck(env) {
+  return typeof env.SUMMARY_WRITE_TOKEN === 'string' && /^[a-f0-9]{64}$/.test(env.SUMMARY_WRITE_TOKEN)
+    && typeof env.SUMMARY_SHEET_ID === 'string' && /^[A-Za-z0-9_-]{10,100}$/.test(env.SUMMARY_SHEET_ID)
+    && typeof env.SUMMARY_GOOGLE_SERVICE_ACCOUNT === 'string' && !!env.SUMMARY_GOOGLE_SERVICE_ACCOUNT;
+}
+async function summaryRequestBody(request) {
+  if (!request.body || Number(request.headers.get('Content-Length') || 0) > 2048) return null;
+  var reader = request.body.getReader(), decoder = new TextDecoder(), text = '', bytes = 0;
+  for (;;) {
+    var part = await reader.read();
+    if (part.done) break;
+    bytes += part.value.byteLength;
+    if (bytes > 2048) { await reader.cancel(); return null; }
+    text += decoder.decode(part.value, {stream:true});
+  }
+  return JSON.parse(text + decoder.decode());
+}
+function validSummaryRows(weeks) {
+  var prev;
+  return Array.isArray(weeks) && weeks.length === 4 && weeks.every(function (row) {
+    if (!Array.isArray(row) || row.length !== 8 || typeof row[0] !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row[0])) return false;
+    var dt = new Date(row[0] + 'T00:00:00Z'), ts = dt.getTime();
+    if (!Number.isFinite(ts) || dt.toISOString().slice(0, 10) !== row[0] || dt.getUTCDay() !== 1 || (prev != null && ts - prev !== 604800000)) return false;
+    prev = ts;
+    return row.slice(1).every(function (n) { return Number.isSafeInteger(n) && n >= 0 && n <= 10000000000; });
+  });
+}
+function summaryB64Url(v) {
+  var bytes = typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(v);
+  return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function summaryGoogleToken(serviceAccount) {
+  var key = JSON.parse(serviceAccount), now = Math.floor(Date.now() / 1000);
+  if (!key || typeof key.client_email !== 'string' || typeof key.private_key !== 'string') throw new Error('Missing service account');
+  var contents = key.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
+  var der = Uint8Array.from(atob(contents), function (c) { return c.charCodeAt(0); });
+  var alg = {name:'RSASSA-PKCS1-v1_5', hash:'SHA-256'};
+  var signer = await crypto.subtle.importKey('pkcs8', der, alg, false, ['sign']);
+  var unsigned = summaryB64Url(JSON.stringify({alg:'RS256',typ:'JWT'})) + '.' + summaryB64Url(JSON.stringify({
+    iss:key.client_email, scope:'https://www.googleapis.com/auth/spreadsheets',
+    aud:SUMMARY_GOOGLE_TOKEN_URL, iat:now, exp:now+600
+  }));
+  var sig = await crypto.subtle.sign(alg, signer, new TextEncoder().encode(unsigned));
+  var res = await fetch(SUMMARY_GOOGLE_TOKEN_URL, {method:'POST', redirect:'error',
+    body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion:unsigned + '.' + summaryB64Url(sig)})
+  });
+  if (!res.ok) throw new Error('Google token request failed');
+  var data = await res.json();
+  if (typeof data.access_token !== 'string' || !data.access_token) throw new Error('No Google token');
+  return data.access_token;
+}
+async function handleSummary(request, env, origin) {
+  if (!summaryKeyCheck(env)) return fail(503, 'Summary relay is not configured.', origin, env);
+  var b;
+  try { b = await summaryRequestBody(request); } catch (_) {}
+  if (!b || typeof b.token !== 'string' || !sameSecret(b.token, env.SUMMARY_WRITE_TOKEN)) return fail(401, 'Summary token not accepted.', origin, env);
+  if (Object.keys(b).length !== 3 || b.version !== 1 || !validSummaryRows(b.weeks)) return fail(400, 'Invalid spending summary.', origin, env);
+  var ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!(await underLimit(env.RL_PER_IP, 'summary:' + ip))) return fail(429, 'Too many summary updates.', origin, env);
+  try {
+    var access = await summaryGoogleToken(env.SUMMARY_GOOGLE_SERVICE_ACCOUNT);
+    var syncedAt = new Date().toISOString(), range = "'FinAI summary'!A1:I6";
+    var values = [['Last synced (UTC)',syncedAt,'','','','','','',''],SUMMARY_HEADER].concat(b.weeks.map(function (row) {
+      var cents = row.slice(1);
+      return [row[0]].concat(cents.map(function (n) { return n/100; }), [cents.reduce(function (s,n) { return s+n; },0)/100]);
+    }));
+    var saved = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + env.SUMMARY_SHEET_ID + '/values/' + encodeURIComponent(range) + '?valueInputOption=RAW', {
+      method:'PUT', redirect:'error', headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},
+      body:JSON.stringify({range:range,majorDimension:'ROWS',values:values})
+    });
+    if (!saved.ok || (await saved.json()).updatedRows !== 6) throw new Error('Sheet write not confirmed');
+    return ok({syncedAt:syncedAt}, origin, env);
+  } catch (_) { return fail(502, 'Google Sheet did not confirm the update. Check the private sheet setup.', origin, env); }
+}
+
 export default {
   async fetch(request, env) {
     var origin = request.headers.get('Origin') || '';
@@ -174,6 +252,7 @@ export default {
     if (!originAllowed(origin, env)) {
       return fail(403, 'forbidden origin', origin, env);
     }
+    if (new URL(request.url).pathname === '/summary') return handleSummary(request, env, origin);
     // v75.02: the Owed connections relay (its own gate: the pair token)
     if (new URL(request.url).pathname.replace(/\/+$/, '') === '/conn') {
       return handleConn(request, env, origin);

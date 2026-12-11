@@ -162,6 +162,8 @@ $preflight = @(
   (Join-Path $repo "tools\smoke\smoke_app_v68.js"),
   (Join-Path $repo "tools\smoke\smoke_seed.json"),
   (Join-Path $repo "tools\test_worker.mjs"),
+  (Join-Path $repo "tools\test_summary_sync.mjs"),
+  (Join-Path $repo "summary.js"),
   (Join-Path $repo "tools\test_ai_timeout.js"),
   (Join-Path $repo "worker\worker.js"),
   (Join-Path $root "check_site.py"),
@@ -180,17 +182,17 @@ Write-Host "[preflight] all gate dependencies present" -ForegroundColor Green
 # ------------------------- GATES -------------------------
 Set-Location $repo
 Gate "gate: python tools\check_site.py (repo)" {
-  Set-Location $repo; python tools\check_site.py
+  Set-Location $repo; python (Join-Path $repo "tools\check_site.py")
 }
 Gate "gate: python check_site.py (root mirror)" {
   Set-Location $root; python check_site.py
 }
 Gate "gate: python tools\test_chat_parser.py" {
-  Set-Location $repo; python tools\test_chat_parser.py
+  Set-Location $repo; python (Join-Path $repo "tools\test_chat_parser.py")
 }
 Gate "syntax: node --check app.js chat.js ai.js sw.js" {
   Set-Location $repo
-  foreach ($f in @("app.js", "chat.js", "ai.js", "sw.js")) {
+  foreach ($f in @("app.js", "chat.js", "ai.js", "summary.js", "sw.js")) {
     node --check $f
     if ($LASTEXITCODE -ne 0) {
       Write-Host "   node --check $f FAILED" -ForegroundColor Red
@@ -199,20 +201,24 @@ Gate "syntax: node --check app.js chat.js ai.js sw.js" {
   }
 }
 Gate "smoke: node tools\smoke\smoke_v68.js (real chat.js parser)" {
-  Set-Location $repo; node tools\smoke\smoke_v68.js
+  Set-Location $repo; node (Join-Path $repo "tools\smoke\smoke_v68.js")
 }
 Gate "smoke: node tools\smoke\smoke_app_v68.js (real app.js)" {
-  Set-Location $repo; node tools\smoke\smoke_app_v68.js
+  Set-Location $repo; node (Join-Path $repo "tools\smoke\smoke_app_v68.js")
 }
 # v74.07: the coach Worker's gates (origin / app token / rate limits), run
 # against the real worker\worker.js with a stubbed provider — no network.
 Gate "worker: node tools\test_worker.mjs (token + rate limits)" {
-  Set-Location $repo; node tools\test_worker.mjs
+  Set-Location $repo; node (Join-Path $repo "tools\test_worker.mjs")
 }
 # v74.08: the coach client (ai.js) — timeouts cancel, late replies can't flip
 # the LED, the Test message never shows the Worker URL's ?t= token.
 Gate "coach client: node tools\test_ai_timeout.js" {
-  Set-Location $repo; node tools\test_ai_timeout.js
+  Set-Location $repo; node (Join-Path $repo "tools\test_ai_timeout.js")
+}
+
+Gate "summary sync: Node tests (aggregate privacy and Sheet relay)" {
+  Set-Location $repo; node --test (Join-Path $repo "tools\test_summary_sync.mjs")
 }
 
 Write-Host ""

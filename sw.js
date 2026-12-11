@@ -6,7 +6,7 @@
  * cache.
  */
 const CACHE = 'finances-pwa-v75.92';
-const SHELL = ['./', './index.html', './app.js', './chat.js', './ai.js',
+const SHELL = ['./', './index.html', './app.js', './chat.js', './ai.js', './summary.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './favicon.png',
   './fonts/Inter-latin.woff2', './fonts/SpaceGrotesk-latin.woff2']; // v74.24 look upgrade: self-hosted type (offline too)
 
