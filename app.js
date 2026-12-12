@@ -5742,7 +5742,7 @@
         // v73.37: the per-occurrence breakdown behind the total — the peek's
         // expandable Plans row renders these (resolved names/amounts, so a
         // fork shows its forked value; paid/skipped never appear).
-        items.push({ name: nm, date: od, amount: rem, edited: !!(ro && ro.edited) });
+        items.push({ planId: p.id, partial: !!pp, name: nm, date: od, amount: rem, edited: !!(ro && ro.edited) });
       });
     });
     items.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
@@ -15583,12 +15583,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.01, live: new Date(2026, 11, 12, 18, 16) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.02, live: new Date(2026, 11, 12, 18, 26) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.02': ['Coach understands “keep ₱500 free”, “no moves”, “no cuts” and “reset limits”. Review and confirm an option to edit your records. Undo in that chat before leaving.'],
     '76.01': ['Ask Coach to “Show options” for a two-cycle preview. Compare unused optional budgets and conditional payment moves without editing your plans.'],
     '75.99': ['Unread Coach alerts stay visible across Home, Plans, Ledger and Owed. Tap Later to hide the bubble or open Coach to read it.'],
     '75.98': ['Coach now flags unpaid plans from earlier cycles, even alongside a cash shortfall.'],
@@ -16756,6 +16757,101 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // Only the date, alert type and acknowledgement are persisted.
   var finAlert = null, finSeen = '';
   try { finSeen = localStorage.getItem('fin.coachNotice') || ''; } catch (e) {}
+  // A preview can update only existing plan occurrences and this month's
+  // unused budget. Commit all affected records together, including on Undo.
+  var coachWriting = false;
+  function coachWrite(before, after, base, replacement) {
+    if (coachWriting) return Promise.reject(new Error('Another change is pending.'));
+    coachWriting = true;
+    var encoded = JSON.stringify, fail = 'Numbers changed. Ask for fresh options.';
+    function check() {
+      if (encoded(state.base) !== encoded(base) || before.some(function (p) {
+        return !state.plans.some(function (v) { return encoded(v) === encoded(p); });
+      })) throw new Error(fail);
+    }
+    return openDB().then(function (db) {
+      check();
+      var nextBase = replacement && JSON.parse(encoded(replacement));
+      var changed = after.map(function (p) { return touchRec(JSON.parse(encoded(p))); });
+      var snap;
+      if (nextBase) { nextBase.edited = syncNow(); snap = baseToSnapshot(nextBase); }
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction([STORE_META, STORE_PLANS, STORE_TX], 'readwrite');
+        var meta = tx.objectStore(STORE_META), plans = tx.objectStore(STORE_PLANS);
+        tx.onabort = function () { reject(new Error(fail)); };
+        var baseReq = meta.get('base'), reads = before.map(function (p) { return plans.get(p.id); });
+        var entries = tx.objectStore(STORE_TX).getAll();
+        entries.onsuccess = function () {
+          try {
+            check();
+            if (!baseReq.result || encoded(baseReq.result.value) !== encoded(base) ||
+                reads.some(function (req, i) { return encoded(req.result) !== encoded(before[i]); }) ||
+                entries.result.length !== state.txns.length ||
+                entries.result.some(function (t) { return changed.some(function (p) {
+                  return t.planRef && t.planRef.planId === p.id && !state.txns.some(function (x) { return encoded(x) === encoded(t); });
+                }); })) throw new Error(fail);
+            changed.forEach(function (p) { plans.put(p); });
+            if (nextBase) {
+              meta.put({ key: 'base', value: nextBase });
+              meta.put({ key: 'snapshot', value: snap, at: nextBase.edited });
+              meta.put({ key: 'adjSig', value: snapSig(snap) });
+            }
+          } catch (err) { tx.abort(); }
+        };
+        tx.oncomplete = function () {
+          changed.forEach(function (p) {
+            var i = state.plans.findIndex(function (x) { return x.id === p.id; });
+            if (i >= 0) state.plans[i] = p;
+          });
+          if (nextBase) { state.base = nextBase; state.snapshot = snap; state.adjSig = snapSig(snap); }
+          render();
+          resolve({ plans: JSON.parse(encoded(changed)), base: JSON.parse(encoded(state.base)) });
+        };
+      });
+    }).finally(function () { coachWriting = false; });
+  }
+  function coachApply(option, target) {
+    var clone = function (v) { return JSON.parse(JSON.stringify(v)); };
+    var base = clone(state.base), replacement = null, before = [], after = [];
+    var stale = 'That option needs a fresh preview.';
+    if (!base || target !== cycleProjection('next', 'with').start) throw new Error(stale);
+    option.moves.forEach(function (m) {
+      var p = state.plans.find(function (it) { return it.id === m.planId; });
+      if (!p || m.date <= todayISO() || target <= m.date || planAllDates(p).indexOf(target) >= 0 ||
+          after.some(function (it) { return it.id === p.id; }) || planPaidList(p.id, m.date).length) throw new Error(stale);
+      var copy = clone(p), grid = planGridDateFor(p, m.date);
+      copy.overrides = copy.overrides || {};
+      if (copy.repeat) {
+        copy.overrides[grid] = Object.assign({}, copy.overrides[grid], { move: target });
+      } else {
+        copy.date = target;
+        copy.name = m.name;
+        copy.amount = m.amount;
+        copy.overrides = {};
+      }
+      if (planAllDates(copy).indexOf(target) < 0 || planAllDates(copy).indexOf(m.date) >= 0) throw new Error(stale);
+      before.push(clone(p)); after.push(copy);
+    });
+    if (option.cuts.length) {
+      var e = effectiveSnap(), month = e.month;
+      if (month !== todayISO().slice(0, 7)) throw new Error(stale);
+      replacement = clone(base);
+      var overrides = replacement.budget_overrides = replacement.budget_overrides || {};
+      var current = overrides[month] = overrides[month] || {};
+      option.cuts.forEach(function (cut) {
+        var row = e.obligations.budget.find(function (x) { return x.name === cut.name; });
+        if (!row || !(cut.amount > 0) || r2(row.amount - cut.amount) < (e.budget_used[cut.name] || 0)) throw new Error(stale);
+        current[cut.name] = r2(row.amount - cut.amount);
+      });
+    }
+    return coachWrite(before, after, base, replacement).then(function (saved) {
+      var guard = JSON.stringify(state.txns);
+      return function () {
+        if (guard !== JSON.stringify(state.txns)) throw new Error('Transactions changed. Review the plan before undoing.');
+        return coachWrite(saved.plans, before, saved.base, replacement ? base : null);
+      };
+    });
+  }
   function markNotice(status) {
     if (!finAlert) return;
     finSeen = finAlert.key + ':' + status;
@@ -17525,6 +17621,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     setPlanEditCtx: function (c) { planEditCtx = c; }, // v73.41: the smoke seeds the edit context
     cyclePlanDeduction: cyclePlanDeduction, // v73.16: the cycle's plan share (the smoke drives it)
     findPaidTxn: findPaidTxn, // v73.56: the paid detector (the smoke pins the link-only rule)
+    coachApply: coachApply,
     planWindowTotal: planWindowTotal, // v73.56: the window walk (the smoke reads the expandable sub-rows' source)
     sparkData: sparkData, // v73.57: the 2-month step chart (the smoke drives the drop dates + live reactivity)
     renderSpark: renderSpark, // v73.65: the axis-throttled render (the smoke counts the <text> ticks)

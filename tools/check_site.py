@@ -723,7 +723,7 @@ def main():
           # (the carry, the peek's deduction, and the expanded sub-rows all
           # come from the same items — no drift)
           and "function planWindowTotal(cd) {" in js
-          and "items.push({ name: nm, date: od, amount: rem, edited: !!(ro && ro.edited) });" in js
+          and "items.push({ planId: p.id, partial: !!pp, name: nm, date: od, amount: rem, edited: !!(ro && ro.edited) });" in js
           and "planItems: pw.items," in js
           # the OLD v73.35 next-cycle math (free + salary − plans, no carry)
           # is gone

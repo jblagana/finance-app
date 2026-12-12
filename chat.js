@@ -2587,7 +2587,7 @@
   // flows (asks, offers, pending loops) tag as rule:flow. Fire-and-forget;
   // logging can never break the answer.
   function handle(raw, ctx) {
-    if (/^(?:show (?:my )?(?:planning )?options|compare (?:my )?options|plan my (?:cash flow|next two cycles)|which (?:bills|debts|payments|plans) (?:can i move|can be moved)|how (?:can|do) i cover (?:my |the |this )?(?:shortfall|gap))[?.!]*$/i.test(String(raw).trim())) {
+    if (planRequest(raw) || /^(?:show (?:my )?(?:planning )?options|compare (?:my )?options|plan my (?:cash flow|next two cycles)|which (?:bills|debts|payments|plans) (?:can i move|can be moved)|how (?:can|do) i cover (?:my |the |this )?(?:shortfall|gap))[?.!]*$/i.test(String(raw).trim())) {
       return { html: planningHtml(), __path: 'rule:planning' };
     }
     var r = handleCore(raw, ctx);
@@ -2824,6 +2824,7 @@
   function appendMsg(m) {
     var el = msgEl(m);
     bindActions(el, m);
+    attachReviews(el, m);
     msgsEl.appendChild(el);
     showReplies(m);
     scrollBottom();
@@ -3132,6 +3133,7 @@
         saved += take;
       }
       if (now + moved + saved < 0 || next + saved < 0) return;
+      if (moves.length === 2 && moves[0].planId && moves[0].planId === moves[1].planId) return;
       if (moves.some(function (x) { return now + moved - cents(x.amount) + saved >= 0; })) return;
       choices.push({ moves: moves, cuts: changes, now: (now + moved + saved) / 100,
         next: (next + saved) / 100, moved: moved, saved: saved });
@@ -3149,7 +3151,58 @@
     return result;
   }
 
+  var limits = { keep: 0, bills: true, budgets: true }, currentPreview = null;
+  function planRequest(raw) {
+    var t = norm(raw).replace(/[.!?]+$/, '').trim();
+    var m = /^(?:keep|leave|reserve) (?:at least )?(?:php *|₱ *)?([0-9,]+(?:[.]\d{1,2})?)(?: (?:free|untouched|as a buffer|in cash))?$/.exec(t);
+    if (m && Number.isFinite(Number(m[1].replace(/,/g, '')))) limits.keep = Number(m[1].replace(/,/g, ''));
+    else if (/^(?:no (?:bill |payment )?moves|don'?t move (?:my )?(?:bills|payments|debts)|budget cuts only)$/.test(t)) limits.bills = false;
+    else if (/^(?:no (?:budget )?cuts|don'?t (?:touch|cut) (?:my )?budgets?|moves only)$/.test(t)) limits.budgets = false;
+    else if (/^(?:reset (?:limits|constraints|planning)|clear planning limits)$/.test(t)) limits = { keep: 0, bills: true, budgets: true };
+    else if (!/^(?:protect (?:my )?savings|don'?t touch (?:my )?savings)$/.test(t)) return false;
+    return true;
+  }
+  function attachReviews(el, m) {
+    var view = currentPreview;
+    if (!view || !m.html || !m.html.endsWith(view.html) || m.replyTopic !== 'rule:planning' || !F.coachApply) return;
+    var card = el.querySelectorAll('.c-block'), last = card[card.length - 1];
+    if (!last) return;
+    view.options.forEach(function (opt, i) {
+      var b = document.createElement('button');
+      b.className = 'c-act'; b.type = 'button'; b.textContent = 'Review ' + (i + 1);
+      var lines = last.querySelectorAll('.ins-line');
+      var row = Array.prototype.find.call(lines, function (l) {
+        return l.textContent.indexOf(i ? 'Option ' + (i + 1) : 'First option') === 0;
+      });
+      if (!row) return;
+      row.nextElementSibling.after(b);
+      b.onclick = function () {
+        if (b.disabled) return;
+        var changes = opt.moves.map(function (x) { return x.name + ' · ' + x.date + ' → ' + view.target + ' (' + peso(x.amount) + ')'; })
+          .concat(opt.cuts.map(function (x) { return 'Reduce this month’s ' + x.name + ' budget by ' + peso(x.amount); }));
+        if (!window.confirm('Update Fin.AI records only?\n\n' + changes.join('\n') +
+          (opt.moves.length ? '\n\nConfirm only if the new dates are already approved. This does not reschedule a payment with your lender.' : '') +
+          '\n\nNo money will be transferred.')) return;
+        b.disabled = true;
+        Promise.resolve().then(function () {
+          planningHtml();
+          if (!currentPreview || currentPreview.key !== view.key) throw new Error('This preview is out of date. Ask for new options.');
+          return F.coachApply(opt, view.target);
+        }).then(function (undo) {
+          currentPreview = null;
+          last.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
+          b.textContent = 'Applied · Undo'; b.disabled = false;
+          b.onclick = function () {
+            b.disabled = true;
+            Promise.resolve().then(undo).then(function () { b.textContent = 'Undone'; })
+              .catch(function () { b.textContent = 'Undo unavailable · review changes'; });
+          };
+        }).catch(function (err) { b.textContent = err.message || 'Could not apply'; });
+      };
+    });
+  }
   function planningHtml() {
+    currentPreview = null;
     var hn = heroNums(), p = hn && hn.p, e = F.effectiveSnap && F.effectiveSnap();
     var next = p && F.cycleProjection('next', 'with');
     if (!p || !next || !e || !isFinite(hn.free) || !isFinite(next.net))
@@ -3162,12 +3215,14 @@
     }).map(function (x) {
       return { name: x.name, amount: r2(x.amount - ((e.budget_used || {})[x.name] || 0)) };
     });
-    var sim = simulateCycles({ today: today, free: hn.free, next: next.net, earlier: earlier,
-      early: !!p.earlySalary, bills: p.planItems || [], budgets: budgets });
+    var sim = simulateCycles({ today: today, free: r2(hn.free - limits.keep), next: r2(next.net - limits.keep), earlier: earlier,
+      early: !!p.earlySalary, bills: limits.bills ? (p.planItems || []).filter(function (x) { return !x.partial; }) : [],
+      budgets: limits.budgets && e.month === today.slice(0, 7) ? budgets : [] });
     function totals(a, b) {
-      return line('This cycle <b>' + peso(a) + '</b> · Next <b>' + peso(b) + '</b>');
+      return line('This cycle <b>' + peso(r2(a + limits.keep)) + '</b> · Next <b>' + peso(r2(b + limits.keep)) + '</b>');
     }
     var html = totals(sim.now, sim.next);
+    if (limits.keep || !limits.bills || !limits.budgets) html += line('Keep ' + peso(limits.keep) + ' free' + (!limits.bills ? ' · No moves' : '') + (!limits.budgets ? ' · No cuts' : '') + '. Say “reset limits” to clear.');
     if (earlier) html += line('Includes ' + peso(earlier) + ' for older unpaid plans outside this cycle. Check for unlogged payments.');
     if (next.salaryAdded || p.salaryPending) html += line('Assumes expected pay arrives on time.');
     if (p.earlySalary) html += line('Next cycle is already reserved, so moving a bill there won’t free cash.');
@@ -3184,7 +3239,10 @@
       html += cards[0];
       if (cards.length > 1) html += '<details><summary>Compare ' + (cards.length - 1) + ' more</summary>' + cards.slice(1).join('') + '</details>';
     }
-    return block('Two-cycle preview', html + line('Projected closing balances. Savings unchanged. Preview only.'), null, 'good');
+    var output = block('Two-cycle preview', html + line('Projected balances. Savings protected. Review before applying.'), null, 'good');
+    currentPreview = { html: output, options: sim.options, target: next.start,
+      key: JSON.stringify([today, sim, next.start, limits, p.planItems, next.planItems]) };
+    return output;
   }
 
   function homeNotice() {
