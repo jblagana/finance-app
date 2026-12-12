@@ -2213,7 +2213,7 @@
   function aiSetup(t, ctx) {
     var FAI = typeof window !== 'undefined' ? window.FinAI : null;
     if (!FAI) return null;
-    if (!(FAI.remoteEnabled() && FAI.remoteConfigured() && (typeof navigator === 'undefined' || navigator.onLine !== false))) return null;
+    if (!FAI.remoteAvailable()) return null;
     var mem = recentHist.slice(); // v72.5: adaptive trim (same as aiCoach)
     var pr = setupPrompt(t, ctx, mem);
     while (JSON.stringify(pr).length > 3800 && mem.length > 1) {
@@ -2645,7 +2645,7 @@
     'coach - anything else.';
   function routerPrompt(v, hist) {
     var L = [];
-    var h = (hist || []).slice(-4).map(function (x) { return (x.who === 'user' ? 'User: ' : 'Coach: ') + String(x.txt || '').slice(0, 160); });
+    var h = (hist || []).slice(-3).map(function (x) { return (x.who === 'user' ? 'User: ' : 'Coach: ') + String(x.txt || '').slice(0, 160); });
     if (h.length) { L.push('Recent conversation:'); L.push(h.join('\n')); L.push(''); }
     L.push('Message: ' + String(v || '').slice(0, 400));
     L.push('/no_think');
@@ -3054,6 +3054,9 @@
       return pre.then(function (vec) {
         var res = handle(v, ctx);
         // v75.16: a question goes to the router first; any failure keeps the rules' answer
+        // The common shortcut questions have precise local answers.
+        var localShortcut = res && !res.llm && /^(how much is free|what[’']s due this week|who owes me|show my plans|top spending)[?]?$/i.test(v);
+        if (localShortcut) return showRes(res);
         if (routeWanted(res, ctx)) {
           return window.FinAI.generate(routerPrompt(v, recentHist), { maxNew: 160 }).then(function (txt) {
             var rr = null;

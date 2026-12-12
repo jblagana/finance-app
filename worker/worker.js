@@ -221,7 +221,10 @@ export default {
     }
 
     try {
-      var upstream = await fetch(providerBase(env) + '/chat/completions', {
+      var base = providerBase(env);
+      if (!/^https:\/\//i.test(base)) return fail(502, 'HTTPS provider required', origin, env);
+      var upstream = await fetch(base + '/chat/completions', {
+        redirect: 'error',
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -238,16 +241,21 @@ export default {
       var data = {};
       try { data = await upstream.json(); } catch (e) { data = {}; }
       if (!upstream.ok) {
-        var emsg = (data && data.error) ? (data.error.message || data.error) : ('upstream ' + upstream.status);
-        return fail(502, 'provider error: ' + String(emsg).slice(0, 300), origin, env);
+        var status = [400,404,413,429].indexOf(upstream.status) >= 0 ? upstream.status : 502;
+        return fail(status, 'Provider rejected request', origin, env);
       }
       var text = '';
       if (data.choices && data.choices[0] && data.choices[0].message) {
         text = data.choices[0].message.content || '';
       }
-      return ok({ text: text.replace(/^\s+|\s+$/g, '') }, origin, env);
+      var reply = { text: text.trim() };
+      var u = data.usage;
+      if (u && Number.isSafeInteger(u.prompt_tokens) && Number.isSafeInteger(u.completion_tokens)) {
+        reply.usage = { prompt_tokens: u.prompt_tokens, completion_tokens: u.completion_tokens };
+      }
+      return ok(reply, origin, env);
     } catch (e) {
-      return fail(502, 'provider unreachable: ' + String((e && e.message) || e).slice(0, 300), origin, env);
+      return fail(502, 'provider unreachable', origin, env);
     }
   }
 };

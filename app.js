@@ -5353,7 +5353,7 @@
   function renderSetMeta() {
     var v = function (id) { var e = byId(id); return e ? String(e.value || '').trim() : ''; };
     var on = function (id) { var e = byId(id); return !!(e && e.checked); };
-    var wv = byId('setWorkerV'); if (wv) wv.textContent = on('aiRemoteToggle') ? 'Online' : 'Rules only'; // v75.89
+    var wv = byId('setWorkerV'); if (wv) wv.textContent = (window.FinAI && window.FinAI.remoteAvailable && window.FinAI.remoteAvailable()) ? 'Online' : 'Rules only'; // v75.89
     var nb = ['bkBase', 'bkTxns', 'bkPlans', 'bkOwed', 'bkLog', 'bkChat'].filter(on).length;
     var bv = byId('setBkV'); if (bv) bv.textContent = nb === 6 ? '' : nb + ' of 6 parts'; // v75.89: shown only when not everything
     if (typeof cloudPaint === 'function') cloudPaint(); // v75.23
@@ -15582,12 +15582,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.95, live: new Date(2026, 11, 12, 13, 49) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.96, live: new Date(2026, 11, 12, 15, 14) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.96': ['Coach now asks before sharing financial context. Choose a connection and set a daily usage limit in Settings → Coach. Direct keys last until reload.'],
     '75.95': ['Coach quick actions now smoothly change from a plus to a close icon.'],
     '75.94': ['Tap + in Coach Fin for quick actions. Follow-up questions appear under relevant replies.'],
     '75.93': ['Removed the duplicate result under Total when adding or editing Owed entries.'],

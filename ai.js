@@ -9,8 +9,7 @@
  *  - "Let the coach answer questions the rules don't own" (Settings, default
  *    ON): open questions that slip past the rules go to the online coach, or
  *    to a "needs the online coach" card when off / offline / not configured
- *  - all remote settings persist in this device's localStorage; a BYO key is
- *    sent only to its own provider
+ *  - direct keys live only in memory. The Worker URL remains available to Owed.
  */
 (function () {
   'use strict';
@@ -26,10 +25,7 @@
   var remoteFailAt = 0;             // circuit breaker: skip remote right after a failure
   var REMOTE_COOL_MS = 30000;
   var REMOTE_TIMEOUT_MS = 20000;
-  // v47: bring-your-own key — the coach calls the provider straight from this
-  // phone. The key + settings live only in this device's localStorage and are
-  // sent only to that provider (never to a Worker). Default: Groq, which allows
-  // browser calls; the Worker URL stays as an option for providers that block it.
+  // Legacy storage keys are read for migration only. Never reuse an old secret.
   var BYO_PROVIDER_KEY = 'fin.ai.by.provider.v1';
   var BYO_KEY = 'fin.ai.by.key.v1';
   var BYO_BASE_KEY = 'fin.ai.by.base.v1';
@@ -44,13 +40,6 @@
     refreshRemoteNote();
   }
   function remoteUrl() { var u = null; try { u = localStorage.getItem(REMOTE_URL_KEY); } catch (e) {} return String(u || '').trim(); }
-  function setRemoteUrl(u) {
-    u = String(u || '').trim();
-    try { if (u) localStorage.setItem(REMOTE_URL_KEY, u); else localStorage.removeItem(REMOTE_URL_KEY); } catch (e) {}
-    refreshRemoteNote();
-  }
-  function workerConfigured() { var u = remoteUrl(); return !!u && /^https:\/\//i.test(u); }
-
   // v68 (was v55 "Coach answers everything"): "let the coach answer questions
   // the rules don't own" — DEFAULT ON. Gates only the open-question path:
   // on → the online coach answers what the rule engine doesn't own (when
@@ -63,33 +52,117 @@
     refreshRemoteNote();
   }
 
-  function byoProvider() { var p = null; try { p = localStorage.getItem(BYO_PROVIDER_KEY); } catch (e) {} return p === 'openai' ? 'openai' : 'groq'; }
-  function setByoProvider(p) {
-    try { localStorage.setItem(BYO_PROVIDER_KEY, p === 'openai' ? 'openai' : 'groq'); } catch (e) {}
-    refreshRemoteNote();
+  // v75.96. A direct secret belongs to one exact destination in this page only.
+  var MODE = 'fin.ai.mode.2', SHARE = 'fin.ai.share.2', LIMIT = 'fin.ai.limit.2';
+  var session = null, revision = 0, cache = [], pending = [], budgetNotice = '';
+  function read(k) { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } }
+  function mode() { return read(MODE) || (remoteUrl() ? 'worker' : 'groq'); }
+  function sharing() { return read(SHARE) === '1'; }
+  function normalize(raw, worker) {
+    var u;
+    try { u = new URL(String(raw).trim()); } catch (_) { throw Error('Enter a complete HTTPS URL.'); }
+    if (u.protocol !== 'https:') throw Error('HTTPS required. No request sent.');
+    if (u.username || u.password || u.hash || (!worker && u.search)) throw Error('Remove embedded credentials, query or fragment.');
+    return worker ? u.href : u.href.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
   }
-  function byoKey() { var k = null; try { k = localStorage.getItem(BYO_KEY); } catch (e) {} return String(k || '').trim(); }
-  function setByoKey(k) {
-    k = String(k || '').trim();
-    try { if (k) localStorage.setItem(BYO_KEY, k); else localStorage.removeItem(BYO_KEY); } catch (e) {}
-    refreshRemoteNote();
+  function workerConfigured() {
+    try { return mode() === 'worker' && !!normalize(remoteUrl(), true); } catch (_) { return false; }
   }
-  function byoBase() { var b = null; try { b = localStorage.getItem(BYO_BASE_KEY); } catch (e) {} return String(b || '').trim(); }
-  function setByoBase(b) {
-    b = String(b || '').trim();
-    try { if (b) localStorage.setItem(BYO_BASE_KEY, b); else localStorage.removeItem(BYO_BASE_KEY); } catch (e) {}
-    refreshRemoteNote();
+  function byoConfigured() {
+    return !!session && session.mode === mode() && session.base === read(BYO_BASE_KEY) && session.model === read(BYO_MODEL_KEY);
   }
-  function byoModel() { var m = null; try { m = localStorage.getItem(BYO_MODEL_KEY); } catch (e) {} return String(m || '').trim(); }
-  function setByoModel(m) {
-    m = String(m || '').trim();
-    try { if (m) localStorage.setItem(BYO_MODEL_KEY, m); else localStorage.removeItem(BYO_MODEL_KEY); } catch (e) {}
-    refreshRemoteNote();
-  }
-  function byoConfigured() { return !!byoKey() && !!byoBase(); }
-  // A remote backend is configured if either path has what it needs.
   function remoteConfigured() { return workerConfigured() || byoConfigured(); }
-  // v47: a remote failure/fix updates the cooldown AND the header LED.
+  function active() {
+    if (workerConfigured()) return {mode:'worker',url:normalize(remoteUrl(), true)};
+    if (byoConfigured()) return session;
+    throw Error('Save a connection in Settings → Coach.');
+  }
+  function draft() {
+    var picker = byId('aiByoProvider');
+    if (!picker) return active();
+    var kind = picker.value;
+    if (kind === 'worker') {
+      // Keep an edited Worker URL confined to this draft until Save.
+      var ruIn = byId('aiRemoteUrl'), endpoint = remoteUrl();
+      function setRemoteUrl(value) { endpoint = value; }
+      if (ruIn && String(ruIn.value || '').trim() !== remoteUrl()) setRemoteUrl(ruIn.value);
+      return {mode:kind,url:normalize(endpoint,true)};
+    }
+    var base = kind === 'groq' ? GROQ_BASE : normalize(byId('aiByoBase').value,false);
+    var model = byId('aiByoModel').value.trim();
+    var key = byId('aiByoKey').value.trim();
+    if (!key && session && session.mode === kind && session.base === base) key = session.key;
+    if (!key || /\s/.test(key)) throw Error('Enter a key for this endpoint, without the Bearer prefix.');
+    if (!model) throw Error('Enter the exact model ID.');
+    return {mode:kind,base:base,url:base+'/chat/completions',model:model,key:key};
+  }
+  function dailyLimit() { return read(LIMIT) === '' ? 0.10 : Number(read(LIMIT)); }
+  function dayKey() { return 'fin.ai.usage.' + new Date(Date.now()+28800000).toISOString().slice(0,10); }
+  function totals(k) {
+    var data = JSON.parse(localStorage.getItem(k) || 'null');
+    if (!data) return {input:0,output:0,estimatedIn:0,estimatedOut:0,held:0,calls:0};
+    if (!['input','output','estimatedIn','estimatedOut','held','calls'].every(function (n) {
+      return Number.isSafeInteger(data[n]) && data[n]>=0;
+    })) throw Error('Usage unavailable');
+    return data;
+  }
+  // Integer tenths of a microdollar. Groq Qwen reference price, not an invoice.
+  function cost(a,b) { return 8*a+40*b; }
+  function spent(d) { return cost(d.input+d.estimatedIn,d.output+d.estimatedOut)+d.held; }
+  function room() {
+    try { return spent(totals(dayKey())) < Math.round(dailyLimit()*1e7); } catch (_) { return false; }
+  }
+  function locked(fn) {
+    if (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request)
+      return navigator.locks.request('fin-coach-usage',function () {
+        try { return {value:fn()}; } catch (error) { return {error:error}; }
+      }).then(function(result){if(result.error)throw result.error;return result.value;});
+    return Promise.resolve().then(fn);
+  }
+  function reserve(messages,max) {
+    var bytes = new TextEncoder().encode(JSON.stringify(messages)).length;
+    var hold = cost(bytes+64,max);
+    return locked(function () {
+      var k=dayKey(), d=totals(k);
+      if (!(spent(d)+hold <= Math.round(dailyLimit()*1e7))) {
+        budgetNotice=k;
+        refreshRemoteNote();
+        throw Error('This request could exceed today’s limit. Local rules still work.');
+      }
+      budgetNotice='';
+      d.held+=hold;
+      localStorage.setItem(k,JSON.stringify(d));
+      return {day:k,hold:hold,input:Math.ceil(bytes/3),max:max};
+    });
+  }
+  function settle(r,usage,text,uncertain) {
+    return locked(function () {
+      var d=totals(r.day);
+      d.held=Math.max(0,d.held-r.hold);
+      if (usage && Number.isSafeInteger(usage.prompt_tokens) && usage.prompt_tokens>0 &&
+          Number.isSafeInteger(usage.completion_tokens) && usage.completion_tokens>=0) {
+        d.input+=usage.prompt_tokens; d.output+=usage.completion_tokens;
+      } else if (text || uncertain) {
+        d.estimatedIn+=r.input;
+        d.estimatedOut+=uncertain ? r.max : Math.min(r.max,Math.ceil(text.length/3));
+      }
+      if (usage || text || uncertain) d.calls++;
+      localStorage.setItem(r.day,JSON.stringify(d));
+      paintUsage();
+    });
+  }
+  function paintUsage() {
+    var el=byId('aiUsage');
+    if (!el) return;
+    try {
+      var d=totals(dayKey()), usd=spent(d)/1e7;
+      el.textContent='$'+usd.toFixed(5)+' of $'+dailyLimit().toFixed(2)+' · '+d.calls+' calls';
+      byId('aiCounts').textContent='Reported tokens · '+d.input+' in / '+d.output+' out'+
+        '\nEstimated tokens · '+d.estimatedIn+' in / '+d.estimatedOut+' out'+
+        (d.held ? '\nIncludes $'+(d.held/1e7).toFixed(5)+' reserved for pending or interrupted calls.' : '')+
+        (!room() ? '\nLimit reached. Local rules only.' : usd>=0.05 ? '\nDaily $0.05 target reached.' : '');
+    } catch (_) { el.textContent='Usage unavailable. Online requests paused.'; }
+  }
   function noteRemote(ok) { remoteFailAt = ok ? 0 : Date.now(); refreshLed(); }
 
   // v74.08: a timed-out call is CANCELLED (AbortController), and nothing
@@ -102,75 +175,84 @@
     return { signal: ctl ? ctl.signal : undefined, clear: function () { clearTimeout(t); } };
   }
   // v74.08: never show a URL's query in the UI — a Worker URL may carry ?t=<app token>
-  function safeUrl(u) { return String(u || '').replace(/[?#].*$/, ''); }
+  function safeUrl(u) { return new URL(u).origin + '/'; }
 
-  // The Worker path (v45): the app only ever knows the Worker URL.
-  function workerGenerate(messages, opts, onToken) {
-    return new Promise(function (resolve, reject) {
-      var url = remoteUrl();
-      if (!workerConfigured()) { reject(new Error('remote coach not configured')); return; }
-      if (typeof fetch !== 'function') { reject(new Error('fetch unavailable')); return; }
-      var done = false, timer = null;
-      function finish(fn, val) { if (done) return; done = true; if (timer) timer.clear(); fn(val); }
-      function note(okv) { if (!done) noteRemote(okv); } // v74.08: a settled call no longer moves the LED
-      timer = abortableTimer(function () { note(false); finish(reject, new Error('remote coach timed out')); });
-      fetch(url, {
-        method: 'POST', signal: timer.signal,
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: messages, max_tokens: Math.min(512, (opts && opts.maxNew) || 256) })
-      }).then(function (res) {
-        if (!res || !res.ok) { note(false); finish(reject, new Error('remote coach error ' + (res ? res.status : 'net'))); return; }
-        return res.json().then(function (data) {
-          var text = (data && typeof data.text === 'string') ? data.text : '';
-          if (!text) { note(false); finish(reject, new Error('remote coach returned no text')); return; }
-          note(true); lastSource = 'remote';
-          if (onToken) { try { onToken(text); } catch (e) {} }
-          finish(resolve, text);
-        });
-      })['catch'](function (err) { note(false); finish(reject, err || new Error('remote coach network error')); });
+  function failure(status) {
+    return ({400:'Check the model and Chat Completions options.',401:'Authentication failed. Check the key or Worker token.',
+      403:'Access denied. Check model permissions and allowed origins.',404:'Endpoint or model not found.',
+      413:'Prompt too large.',429:'Rate or quota limit reached.',502:'Worker could not get a provider reply.'})[status] || 'Provider request failed.';
+  }
+  function request(c,messages,max,test) {
+    var direct=c.mode!=='worker', url=c.url, rev=revision;
+    var body={messages:messages,max_tokens:max}, headers={'content-type':'application/json'};
+    if (direct) { body.model=c.model; body.temperature=0.2; headers.authorization='Bearer '+c.key; }
+    return reserve(messages,max).then(function (r) {
+      if (rev!==revision || (!test && (!remoteEnabled() || !sharing() || activeChanged(c)))) {
+        return settle(r,null,'',false).then(function () { throw Error('Connection changed.'); });
+      }
+      return new Promise(function(resolve,reject) {
+        var done=false, timer;
+        function note(okv) { if (!done) noteRemote(okv); }
+        function finish(err,text,usage,uncertain) {
+          if (done) return;
+          if (!test && rev===revision) note(!err);
+          done=true; timer.clear();
+          settle(r,usage,text,uncertain).then(function () {
+            refreshRemoteNote();
+            if (rev!==revision) reject(Error('Settings changed. Please retry.'));
+            else if (err) reject(Error(err));
+            else { remoteFailAt=0; refreshLed(); resolve(text); }
+          },function () { reject(Error('Usage could not be saved.')); });
+        }
+        timer=abortableTimer(function(){finish('remote coach timed out','',null,true);});
+        Promise.resolve().then(function(){
+          return fetch(url,{method:'POST',headers:headers,body:JSON.stringify(body),signal: timer.signal,
+            redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});
+        }).then(function(res){
+          if (!res.ok) { finish('HTTP '+res.status+' · '+failure(res.status),'',null,res.status>=500); return; }
+          return res.json().then(function(data){
+            var choice=data && data.choices && data.choices[0];
+            var t=direct ? choice && choice.message && choice.message.content : data && data.text;
+            if (typeof t!=='string' || !t.trim()) finish('Empty or incompatible reply. Check the model and token settings.','',data && data.usage,true);
+            else finish('',t.trim(),data.usage,false);
+          },function(){finish('Expected a JSON reply. Check the endpoint.','',null,true);});
+        }).catch(function(){finish('Could not reach ' + safeUrl(url)+' — check network, HTTPS, redirects and browser CORS.','',null,true);});
+      });
     });
   }
-  // v47: bring-your-own key — the same request, but the browser calls the
-  // provider directly with the user's own key (OpenAI chat/completions shape).
-  function byoGenerate(messages, opts, onToken) {
-    return new Promise(function (resolve, reject) {
-      var key = byoKey();
-      if (!key) { reject(new Error('bring-your-own key not set')); return; }
-      var base = byoBase().replace(/\/+$/, '');
-      if (!base) { reject(new Error('bring-your-own base URL not set')); return; }
-      if (typeof fetch !== 'function') { reject(new Error('fetch unavailable')); return; }
-      var done = false, timer = null;
-      function finish(fn, val) { if (done) return; done = true; if (timer) timer.clear(); fn(val); }
-      function note(okv) { if (!done) noteRemote(okv); } // v74.08: a settled call no longer moves the LED
-      timer = abortableTimer(function () { note(false); finish(reject, new Error('coach timed out')); });
-      fetch(base + '/chat/completions', {
-        method: 'POST', signal: timer.signal,
-        headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + key },
-        body: JSON.stringify({ model: byoModel() || GROQ_MODEL, messages: messages, max_tokens: Math.min(512, (opts && opts.maxNew) || 256), temperature: 0.2 })
-      }).then(function (res) {
-        if (!res || !res.ok) { note(false); finish(reject, new Error('coach error ' + (res ? res.status : 'net'))); return; }
-        return res.json().then(function (data) {
-          var text = (data && data.choices && data.choices[0] && data.choices[0].message && typeof data.choices[0].message.content === 'string') ? data.choices[0].message.content : '';
-          if (!text) { note(false); finish(reject, new Error('coach returned no text')); return; }
-          note(true); lastSource = 'remote';
-          if (onToken) { try { onToken(text); } catch (e) {} }
-          finish(resolve, text);
-        });
-      })['catch'](function (err) { note(false); finish(reject, err || new Error('coach network error')); });
-    });
+  function activeChanged(c) {
+    try { var a=active(); return a.mode!==c.mode || a.url!==c.url || a.key!==c.key; } catch (_) { return true; }
   }
-  // Dispatch: Worker first, then bring-your-own, else not configured.
-  function remoteGenerate(messages, opts, onToken) {
-    if (workerConfigured()) return workerGenerate(messages, opts, onToken);
-    if (byoConfigured()) return byoGenerate(messages, opts, onToken);
-    return Promise.reject(new Error('remote coach not configured'));
+  function byoGenerate(c,messages,max) { return request(c,messages,max,false); }
+  function remoteGenerate(messages,opts,onToken) {
+    if (!remoteEnabled() || !sharing() || !remoteConfigured()) return Promise.reject(Error('Online sharing is off or unconfigured.'));
+    var c=active(), max=Math.min(512, (opts && opts.maxNew) || 256);
+    var id=JSON.stringify([revision,max,messages]), now=Date.now();
+    cache=cache.filter(function(x){return x.until>now;});
+    var hit=cache.filter(function(x){return x.id===id;})[0];
+    var inFlight=pending.filter(function(x){return x.id===id;})[0];
+    var promise=hit ? Promise.resolve(hit.text) : inFlight && inFlight.promise;
+    if (!promise) {
+      var rev=revision;
+      promise=(c.mode==='worker'?request(c,messages,max,false):byoGenerate(c,messages,max)).then(function(text){
+        if (revision===rev && max===128) {
+          cache.push({id:id,text:text,until:Date.now()+300000});
+          cache=cache.slice(-4);
+        }
+        return text;
+      });
+      var entry={id:id,promise:promise};
+      pending.push(entry);
+      function clear(){pending=pending.filter(function(x){return x!==entry;});}
+      promise.then(clear,clear);
+    }
+    return promise.then(function(text){lastSource='remote';if(onToken)onToken(text);return text;});
   }
-
   // Is the online coach usable right now? (drives the header LED)
   function remoteAvailable() {
     var online = typeof navigator === 'undefined' || navigator.onLine !== false;
     var inCooldown = remoteFailAt !== 0 && (Date.now() - remoteFailAt < REMOTE_COOL_MS);
-    return remoteEnabled() && remoteConfigured() && online && !inCooldown;
+    return remoteEnabled() && sharing() && room() && remoteConfigured() && online && !inCooldown;
   }
   function refreshLed() {
     var led = byId('coachLed');
@@ -195,112 +277,126 @@
     if (!remoteAvailable()) return Promise.reject(new Error('coach unavailable'));
     var pr = [
       { role: 'system', content: 'You are Coach Fin, the personal money coach of the Fin.AI app. Below are the user\'s current numbers, computed on their phone. Write ONE short, warm, plain note (2-3 sentences, under 50 words) about their money right now: what looks healthy, what needs attention, and one concrete next step. Use only the numbers given. No questions, no lists, no markdown, at most one emoji and only where it genuinely fits, no numbers that are not in the list. Personality (v72.3): light and funny - one dry, self-aware quip at most; the coaching content (healthy / attention / next step) must stay clear and exact.' },
-      { role: 'user', content: String(snapshotText || '').slice(0, 3300) }
+      { role: 'user', content: String(snapshotText || '').replace(/[ \t]+/g, ' ').slice(0, 3300) }
     ];
     return remoteGenerate(pr, { maxNew: 128 }, onToken);
   }
 
-  function testRemote() {
-    // v75.03: the Worker URL typed but not yet saved (no blur before the tap) is the one tested
-    var ruIn = byId('aiRemoteUrl');
-    if (ruIn && String(ruIn.value || '').trim() !== remoteUrl()) setRemoteUrl(ruIn.value);
-    // v75.03 (boss: 'test button not working or displaying any status'): the result also shows on the
-    // Worker page itself - aiRemoteNote lives on the main Settings page, hidden while this page is open
+  function show(msg,ok) {
     var notes = [byId('aiRemoteNote'), byId('aiRemoteTestNote')];
-    function show(msg, ok) { notes.forEach(function (note) { if (note) { note.textContent = msg; note.style.color = ok === null ? '' : (ok ? 'var(--ok)' : 'var(--bad)'); } }); }
-    if (!workerConfigured() && !byoConfigured()) { show('Set a Worker URL or a bring-your-own key first.', false); return; }
-    if (typeof fetch !== 'function') { show('fetch is unavailable in this browser.', false); return; }
-    var useWorker = workerConfigured();
-    var url, headers = { 'content-type': 'application/json' }, body;
-    if (useWorker) {
-      url = remoteUrl();
-      body = JSON.stringify({ messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 });
-    } else {
-      url = byoBase().replace(/\/+$/, '') + '/chat/completions';
-      headers['authorization'] = 'Bearer ' + byoKey();
-      body = JSON.stringify({ model: byoModel() || GROQ_MODEL, messages: [{ role: 'user', content: 'ping' }], max_tokens: 1 });
-    }
-    show('Testing...', null);
-    var settled = false;
-    var timer = abortableTimer(function () { settled = true; show('Timed out -- check the ' + (useWorker ? 'Worker deploy' : 'key / URL / network') + '.', false); });
-    fetch(url, { method: 'POST', headers: headers, body: body, signal: timer.signal }).then(function (res) {
-      timer.clear();
-      if (settled) return; // v74.08: the timeout already answered
-      if (!res || !res.ok) { show('Replied ' + (res ? res.status : 'net') + ' -- check ' + (useWorker ? 'deploy + secret' : 'key + model') + '.', false); return; }
-      return res.json().then(function (d) {
-        var ok = useWorker ? !!(d && d.text) : !!(d && d.choices && d.choices[0]);
-        show(ok ? 'Online coach is working' : 'No reply -- check the ' + (useWorker ? 'provider API key' : 'model name') + '.', ok);
-      });
-    })['catch'](function () { timer.clear(); if (settled) return; show('Could not reach ' + safeUrl(url) + ' -- check the URL + network (browser calls need a CORS-enabled provider, e.g. Groq).', false); });
+    var el=notes[1]||notes[0];
+    if(el){el.textContent=msg;el.style.color=ok===true?'var(--ok)':ok===false?'var(--bad)':'';}
   }
-
+  function testRemote() {
+    var c;
+    try { c=draft(); } catch(e) { show(e.message,false);return; }
+    var btn=byId('aiRemoteTest');
+    if(btn)btn.disabled=true;
+    show('Testing '+new URL(c.url).host+'…');
+    var rev=revision;
+    function end(msg,ok){if(btn)btn.disabled=false;if(rev===revision)show(msg,ok);}
+    return request(c,[{role:'user',content:'Reply with just OK.'}],64,true).then(function(){
+      end('Text reply received from '+new URL(c.url).host+'. Test does not save changes.',true);
+    },function(e){end(e.message,false);});
+  }
   function refreshRemoteNote() {
-    var rc = byId('aiRemoteToggle'), rn = byId('aiRemoteNote');
-    if (rc) { try { rc.checked = remoteEnabled(); } catch (e) {} }
-    var backend = workerConfigured() ? 'your Worker' : (byoConfigured() ? 'your own key (direct)' : 'not configured yet');
-    if (rn) {
-      rn.style.color = '';
-      rn.textContent = remoteEnabled()
-        ? 'On — the coach answers from your numbers via ' + backend + ' (online only).'
-        : 'Off — the built-in rules answer. Set up a Worker or your own key under Advanced to use the online coach.';
-    }
-    refreshLed();
+    var rc=byId('aiRemoteToggle'), rn=byId('aiRemoteNote');
+    if(rc)rc.checked=remoteEnabled();
+    var permission=byId('aiShare');
+    if(permission){permission.disabled=!remoteConfigured();permission.checked=remoteConfigured() && sharing();}
+    if(rn)rn.textContent=!remoteConfigured()?'Local rules only. Save a connection below before enabling sharing.':
+      !remoteEnabled()?'Online coach is off.':!sharing()?'Local rules only. Allow sharing to use online coaching.':
+      !room()?'Online paused by the daily budget.':budgetNotice===dayKey()?'Last request would exceed the remaining budget. Try a shorter question.':'Active connection · '+new URL(active().url).host;
+    paintUsage(); refreshLed();
   }
-
   function bindSettings() {
-    var rc = byId('aiRemoteToggle');
-    if (rc) rc.addEventListener('change', function () { setRemoteEnabled(rc.checked); });
-    var ru = byId('aiRemoteUrl');
-    if (ru) { if (!ru.value) ru.value = remoteUrl(); ru.addEventListener('change', function () { setRemoteUrl(ru.value); }); }
-    var rt = byId('aiRemoteTest');
-    if (rt) rt.addEventListener('click', testRemote);
-    var fo = byId('aiForceOnline');
-    if (fo) { fo.checked = forceOnline(); fo.addEventListener('change', function () { setForceOnline(fo.checked); }); }
-    // v47: bring-your-own key (direct provider calls)
-    var bp = byId('aiByoProvider');
-    if (bp) {
-      bp.value = byoProvider();
-      bp.addEventListener('change', function () {
-        setByoProvider(bp.value);
-        var bb = byId('aiByoBase'), bm = byId('aiByoModel');
-        if (bp.value === 'groq') { if (bb) bb.value = GROQ_BASE; if (bm) bm.value = GROQ_MODEL; }
-        else if (bb) bb.value = OPENAI_BASE;
+    var picker=byId('aiByoProvider'), key=byId('aiByoKey'),base=byId('aiByoBase'),model=byId('aiByoModel');
+    var worker=byId('aiRemoteUrl'),allow=byId('aiShare'),limit=byId('aiLimit');
+    function invalidate(){revision++;cache=[];remoteFailAt=0;show('');}
+    function toggle(el,get,set) {
+      if(!el)return;
+      el.checked=get();
+      el.onchange=function(){
+        invalidate();
+        try { set(el.checked); } catch (_) { el.checked=get(); }
+        refreshRemoteNote();
+      };
+    }
+    toggle(byId('aiRemoteToggle'),remoteEnabled,setRemoteEnabled);
+    toggle(byId('aiForceOnline'),forceOnline,setForceOnline);
+    toggle(byId('aiShare'),sharing,function(v){
+      localStorage.setItem(SHARE,v?'1':'0');
+    });
+    function fields(){
+      var m=picker.value, direct=m!=='worker',saved=mode()===m;
+      byId('aiWorkerFields').hidden=direct;byId('aiDirectFields').hidden=!direct;
+      worker.value=remoteUrl();key.value='';
+      base.readOnly=m==='groq';
+      base.value=m==='groq'?GROQ_BASE:(saved && read(BYO_BASE_KEY))||OPENAI_BASE;
+      model.value=(saved && read(BYO_MODEL_KEY))||(m==='groq'?GROQ_MODEL:'');
+      key.placeholder=byoConfigured() && saved?'•••••• · active until reload':'Enter API key';
+      byId('aiLegacy').hidden=!read(BYO_KEY);
+      limit.value=dailyLimit().toFixed(2);
+    }
+    if(picker){
+      picker.value=mode();fields();
+      picker.onchange=function(){invalidate();fields();};
+      base.oninput=function(){invalidate();key.value='';key.placeholder='Enter key for this URL';};
+      key.oninput=model.oninput=worker.oninput=function(){revision++;show('');};
+      byId('aiRemoteTest').onclick=testRemote;
+      byId('aiSave').onclick=function(){
+        try {
+          var c=draft(), changed=activeChanged(c);
+          invalidate();
+          if(changed) {localStorage.removeItem(SHARE);allow.checked=false;}
+          if(c.mode==='worker') { localStorage.setItem(REMOTE_URL_KEY,c.url); session=null; }
+          else {
+            localStorage.setItem(BYO_BASE_KEY,c.base);localStorage.setItem(BYO_MODEL_KEY,c.model);
+            localStorage.removeItem(BYO_KEY);session=c;
+          }
+          localStorage.setItem(MODE,c.mode);
+          fields();refreshRemoteNote();
+          show('Saved '+new URL(c.url).host+'. '+(changed?'Enable sharing above to use this connection.':''),true);
+        } catch(e){show(e.message,false);}
+      };
+      byId('aiForget').onclick=function(){
+        if(!window.confirm('Remove the Worker URL and all direct Coach credentials from this browser?'))return;
+        invalidate();session=null;
+        [REMOTE_KEY,REMOTE_URL_KEY,BYO_KEY,BYO_PROVIDER_KEY,BYO_BASE_KEY,BYO_MODEL_KEY,SHARE,MODE].forEach(function(k){localStorage.removeItem(k);});
+        picker.value='groq';allow.checked=false;fields();refreshRemoteNote();show('Connections removed.',true);
+      };
+      byId('aiSetLimit').onclick=function(){
+        var n=Number(limit.value),out=byId('aiLimitNote');
+        if(!limit.value.trim() || !isFinite(n) || n<0 || n>100 || Math.abs(n*100-Math.round(n*100))>0.00001){
+          out.textContent='Enter $0 to $100 in whole cents.';return;
+        }
+        try{localStorage.setItem(LIMIT,n.toFixed(2));budgetNotice='';limit.value=n.toFixed(2);out.textContent='Daily limit saved.';refreshRemoteNote();}
+        catch(_){out.textContent='Could not save the limit.';}
+      };
+      window.addEventListener('storage',function(e){
+        if(e.key===null || [MODE,SHARE,REMOTE_KEY,REMOTE_URL_KEY,BYO_BASE_KEY,BYO_MODEL_KEY].indexOf(e.key)>=0){
+          invalidate();session=null;picker.value=mode();allow.checked=sharing();fields();
+        }
+        refreshRemoteNote();
       });
+      document.addEventListener('visibilitychange',refreshRemoteNote);
+      var panel=document.querySelector('[data-spgo="worker"]');
+      if(panel)panel.addEventListener('click',refreshRemoteNote);
     }
-    var bk = byId('aiByoKey');
-    if (bk) bk.addEventListener('change', function () { setByoKey(bk.value); });
-    var bb2 = byId('aiByoBase');
-    if (bb2) { bb2.value = byoBase() || (byoProvider() === 'openai' ? OPENAI_BASE : GROQ_BASE); bb2.addEventListener('change', function () { setByoBase(bb2.value); }); }
-    var bm2 = byId('aiByoModel');
-    if (bm2) { bm2.value = byoModel(); bm2.addEventListener('change', function () { setByoModel(bm2.value); }); }
-    // the online-coach LED reacts to connectivity whenever the page is up
-    if (typeof window !== 'undefined') {
-      window.addEventListener('online', refreshLed);
-      window.addEventListener('offline', refreshLed);
-    }
+    window.addEventListener('online',refreshLed);window.addEventListener('offline',refreshLed);
     refreshRemoteNote();
   }
-
   window.FinAI = {
     generate: generate,
     lastSource: function () { return lastSource; },
     remoteEnabled: remoteEnabled,
     setRemoteEnabled: setRemoteEnabled,
     remoteUrl: remoteUrl,
-    setRemoteUrl: setRemoteUrl,
     remoteConfigured: remoteConfigured,
     remoteAvailable: remoteAvailable,
     refreshLed: refreshLed,
     forceOnline: forceOnline,
     setForceOnline: setForceOnline,
-    byoProvider: byoProvider,
-    setByoProvider: setByoProvider,
-    byoKey: byoKey,
-    setByoKey: setByoKey,
-    byoBase: byoBase,
-    setByoBase: setByoBase,
-    byoModel: byoModel,
-    setByoModel: setByoModel,
     byoConfigured: byoConfigured,
     testRemote: testRemote,
     note: note

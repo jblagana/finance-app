@@ -11,7 +11,7 @@ let fails = 0;
 function ok(cond, msg) { console.log((cond ? 'PASS  ' : 'FAIL  ') + msg); if (!cond) fails++; }
 
 let upstreamCalls = 0;
-globalThis.fetch = async () => { upstreamCalls++; return new Response(JSON.stringify({ choices: [{ message: { content: ' hi ' } }] }), { status: 200 }); };
+globalThis.fetch = async () => { upstreamCalls++; return new Response(JSON.stringify({ choices: [{ message: { content: ' hi ' } }], usage: {prompt_tokens: 21, completion_tokens: 2, extra:'omit'} }), { status: 200 }); };
 
 function limiter(max) {
   const seen = {};
@@ -31,6 +31,8 @@ let r = await worker.fetch(req(W, { origin: 'https://evil.example' }), base);
 ok(r.status === 403, 'foreign Origin -> 403 (' + r.status + ')');
 // no APP_TOKEN secret = the old open behaviour (a deploy never breaks the phone)
 r = await worker.fetch(req(W), base);
+const measured = await r.clone().json();
+ok(measured.usage?.prompt_tokens === 21 && measured.usage.completion_tokens === 2 && !measured.usage.extra, 'only usage counts returned');
 ok(r.status === 200 && (await r.json()).text === 'hi', 'no APP_TOKEN set -> open as before (200)');
 // APP_TOKEN set: the token is required, and a forged Origin alone no longer works
 const tok = { ...base, APP_TOKEN: 's3cret-token-value' };

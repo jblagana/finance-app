@@ -2621,27 +2621,41 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
         <label class="set-sw"><span>Understand any wording</span><input type="checkbox" id="aiForceOnline" style="width:auto"></label>
         <button class="set-row" id="setNumCoach" type="button"><span class="k grow">Update your numbers with the coach</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </section>
-      <p class="note set-foot">Online, only your question leaves this phone — never your numbers.</p>
-      <p id="aiRemoteNote" class="note" style="margin:8px 4px 0" aria-live="polite"></p>
+      <section class="card set-list">
+        <label class="set-sw"><span>Allow financial context</span><input type="checkbox" id="aiShare" style="width:auto"></label>
+      </section>
+      <p class="note set-foot">We previously said only your question leaves this phone. That was incorrect. Online coaching can send questions, recent chat, draft changes and financial summaries including balances, bills and account names to the selected provider, through your Worker if selected. Home notes may run automatically. Leave sharing off for local rules only.</p>
+      <p id="aiRemoteNote" class="note" style="margin:8px 4px" aria-live="polite"></p>
       <details class="set-adv"><summary>Advanced · Worker and your own key</summary>
-      <label class="fl" for="aiRemoteUrl">Worker URL</label>
-      <div style="display:flex;gap:8px;align-items:center">
-        <input type="url" id="aiRemoteUrl" inputmode="url" placeholder="https://your-worker.your-subdomain.workers.dev" style="flex:1;min-width:0">
-        <button class="act ghost" id="aiRemoteTest" type="button" style="width:auto;padding:0 14px">Test</button>
-      </div>
-      <p id="aiRemoteTestNote" class="note" style="margin:8px 4px 0" aria-live="polite"></p>
-      <p class="note" style="margin:14px 4px 10px">Or your own key: it is stored only on this device and sent only to that provider (Groq allows browser calls).</p>
-      <label class="fl" for="aiByoProvider">Provider</label>
-      <select id="aiByoProvider">
-        <option value="groq">Groq (recommended)</option>
-        <option value="openai">OpenAI-compatible</option>
-      </select>
-      <label class="fl" for="aiByoKey">API key</label>
-      <input type="password" id="aiByoKey" inputmode="text" placeholder="gsk_…" autocomplete="off" spellcheck="false">
-      <div class="set-g2">
-        <div><label class="fl" for="aiByoBase">Base URL</label><input type="url" id="aiByoBase" inputmode="url" placeholder="https://api.groq.com/openai/v1"></div>
-        <div><label class="fl" for="aiByoModel">Model</label><input type="text" id="aiByoModel" inputmode="text" placeholder="qwen/qwen3.8-27b"></div>
-      </div>
+        <label class="fl" for="aiByoProvider">Connect through</label>
+        <select id="aiByoProvider"><option value="groq">Groq · direct</option><option value="openai">OpenAI-compatible · direct</option><option value="worker">Cloudflare Worker</option></select>
+        <div id="aiWorkerFields" hidden>
+          <label class="fl" for="aiRemoteUrl">Worker URL</label>
+          <input type="password" id="aiRemoteUrl" inputmode="url" placeholder="https://…workers.dev" autocomplete="off" spellcheck="false">
+          <p class="note">The Worker URL and any token are stored only on this device in browser storage and sent to the Worker with requests. Saving direct mode keeps this URL for Owed connections.</p>
+        </div>
+        <div id="aiDirectFields">
+          <label class="fl" for="aiByoBase">HTTPS base URL</label>
+          <input type="url" id="aiByoBase" inputmode="url" autocapitalize="none" spellcheck="false">
+          <label class="fl" for="aiByoModel">Model ID</label>
+          <input type="text" id="aiByoModel" autocapitalize="none" spellcheck="false">
+          <label class="fl" for="aiByoKey">API key · until reload</label>
+          <input type="password" id="aiByoKey" autocomplete="off" spellcheck="false">
+          <p class="note">Enter the URL first. Changing providers or editing the address clears the key field. Direct keys stay in memory until reload or removal.</p>
+        </div>
+        <p class="note" id="aiLegacy" hidden>An older saved key is disabled. Save a new direct key or remove connections to erase it.</p>
+        <p class="note">Test sends a short sample without financial data. Your current connection stays active until you save.</p>
+        <div class="set-g2"><button class="act ghost" id="aiRemoteTest" type="button">Test</button><button class="act" id="aiSave" type="button">Save</button></div>
+        <p id="aiRemoteTestNote" class="note" style="overflow-wrap:anywhere" aria-live="polite"></p>
+        <button class="act ghost" id="aiForget" type="button">Remove connections</button>
+      </details>
+      <details class="set-adv"><summary>Usage and daily limit</summary>
+        <b id="aiUsage"></b>
+        <p id="aiCounts" class="note" style="white-space:pre-line"></p>
+        <label class="fl" for="aiLimit">Daily USD limit · this browser</label>
+        <div class="set-g2"><input type="number" id="aiLimit" step="0.01" min="0" max="100" inputmode="decimal"><button class="act ghost" id="aiSetLimit" type="button">Save limit</button></div>
+        <p id="aiLimitNote" class="note" aria-live="polite"></p>
+        <p class="note">Resets at midnight in Manila. Set 0 for local only. Includes tests. Requests pause if their reserved cost would exceed the limit. Estimates use Groq Qwen rates for every connection ($0.80 input and $4 output per million tokens). Other models may cost more. Missing usage and timeouts are estimated. Your provider bill can differ.</p>
       </details>
     </div>
 

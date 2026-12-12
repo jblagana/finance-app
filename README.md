@@ -94,20 +94,24 @@ add/list/remove plans, urgent-expense advice.
   header shows when the online coach is reachable.
 
 ## Online coach (optional)
-Connect in **Settings → Coach (online)**, either way:
+In **Settings → Coach → Advanced**, select Groq, an OpenAI-compatible
+HTTPS base URL and model, or a Cloudflare Worker. Test sends sample text.
+Save explicitly activates the selection. Direct keys remain in page memory
+until reload. Older direct keys are ignored and erased on direct save or
+Remove connections. A saved Worker URL (including any token) remains in
+local storage for Owed. Removing connections also removes this override.
 
-- **Cloudflare Worker URL** — deploy `worker/` with Wrangler (steps in
-  `worker/README.md`); the provider key is a Worker *secret*, so the app only
-  knows the Worker URL.
-- **Bring-your-own key (direct)** — the phone calls the provider with your own
-  key (**Groq** default, or any OpenAI-compatible base URL + model); the key
-  stays in this device's localStorage and is sent only to that provider.
-- **Let the coach answer questions the rules don't own** (Settings → Coach
-  (online), default ON) — the rule engine always answers first (v68); this
-  only decides what happens to an open question it doesn't own: the online
-  coach (on, while available) or the "needs the online coach" card (off).
+Enable Online coach and Allow financial context for online answers. Recent
+chat, drafts and a summary of balances, bills and other financial details
+can reach the chosen provider. Home notes can run automatically. Local
+rules continue offline. Usage and daily limit tracks browser-local Manila
+days with a $0.05 target and $0.10 initial limit. It reserves prompt bytes
+plus overhead and maximum output before requests, then uses provider token
+counts or estimates. All costs use Groq Qwen reference rates and cannot
+enforce a provider bill across devices. Older Workers return only text.
+Deploy worker/ separately for reported counts.
 
-Worker first, direct second, with a 30-second circuit breaker so a dead remote
+A 30-second cooldown helps ensure a slow remote
 never hangs the chat. Change requests come back as a strict-JSON draft,
 validated against the same shapes the rule engine uses and confirmed like a
 story draft — the coach never writes directly. Parsing and every money action
@@ -129,7 +133,7 @@ it: `npx wrangler deploy`.)
 - **Backup** (Settings → Backup): Export JSON (everything) / Export CSV (ledger
   only) / Import JSON to restore.
 - Both footers show the shell version + when this build went live. Releases
-  bump the SW cache (`finances-pwa-v75.95`) and the `SHELL_RELEASE` stamp in
+  bump the SW cache (`finances-pwa-v75.96`) and the `SHELL_RELEASE` stamp in
   `app.js` together — the "New version ready" toast offers a one-tap reload.
   If the app ever looks stale: open the Pages URL once in Safari, then
   relaunch the home-screen icon.
