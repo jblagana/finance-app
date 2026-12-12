@@ -15583,12 +15583,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.98, live: new Date(2026, 11, 12, 17, 59) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.99, live: new Date(2026, 11, 12, 18, 6) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.99': ['Unread Coach alerts stay visible across Home, Plans, Ledger and Owed. Tap Later to hide the bubble or open Coach to read it.'],
     '75.98': ['Coach now flags unpaid plans from earlier cycles, even alongside a cash shortfall.'],
     '75.97': ['Coach Fin flags a projected shortfall or overdue plan on Home. Later hides the bubble. Open Coach to review it on this device.'],
     '75.96': ['Coach now asks before sharing financial context. Choose a connection and set a daily usage limit in Settings → Coach. Direct keys last until reload.'],
@@ -16763,7 +16764,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var tip = byId('finTip'), bot = byId('hdCoach');
     if (!tip || !bot) return;
     var unread = !!finAlert && finSeen !== finAlert.key + ':read';
-    tip.hidden = !unread || shownTab !== 'home' || finSeen === finAlert.key + ':later';
+    tip.hidden = !unread || finSeen === finAlert.key + ':later';
     bot.classList.toggle('unread', unread);
     bot.setAttribute('aria-label', unread ? 'Open Coach Fin, unread message' : 'Open Coach Fin');
   }
@@ -18279,10 +18280,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (tip) {
       byId('finShow').onclick = openCoach;
       byId('finLater').onclick = function () { laterNotice(); byId('hdCoach').focus({ preventScroll: true }); };
-      document.addEventListener('pointerdown', function (e) {
-        if (!tip.hidden && !openSheetEl && !byId('scrim').classList.contains('show') &&
-            !e.target.closest('#boot') && !tip.contains(e.target) && !byId('hdCoach').contains(e.target)) laterNotice();
-      });
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && !tip.hidden) byId('finLater').click();
       });
