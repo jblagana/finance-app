@@ -522,3 +522,17 @@ v70hm('how much → status', 'how much');
   assert.equal(JSON.stringify(input), original);
   console.log('Two-cycle planning checks passed');
 })();
+
+(function debtProjection() {
+  var assert = require('node:assert/strict');
+  var rows = [{name:'A',balance:500,min:50,apr:0},{name:'B',balance:2000,min:50,apr:12}];
+  var a = fc.payoff(rows, 300, true), b = fc.payoff(rows, 300, false);
+  assert.equal(a.first[0].name, 'B');
+  assert.equal(b.first[0].name, 'A');
+  assert(a.interest < b.interest);
+  assert.equal(a.first[0].amount, 250);
+  assert.equal(fc.payoff([rows[0]], 125, true).months, 4);
+  assert(fc.payoff(rows, 99, true).error);
+  assert(fc.payoff([Object.assign({},rows[1],{min:0})], 10, true).error);
+  assert.equal(rows[0].balance, 500);
+})();

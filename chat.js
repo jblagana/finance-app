@@ -2587,6 +2587,9 @@
   // flows (asks, offers, pending loops) tag as rule:flow. Fire-and-forget;
   // logging can never break the answer.
   function handle(raw, ctx) {
+    if (/^(?:debt plan|debt payoff|repayment plan|compare payoff|how (?:do|can) i pay off my debts|which debt (?:do|should) i pay first)[?! .]*$/i.test(String(raw).trim())) {
+      return { html: block('Debt payoff', line('Review balances and enter your APRs and minimums. This calculator stays on this device.')), __path: 'rule:payoff' };
+    }
     if (planRequest(raw) || /^(?:show (?:my )?(?:planning )?options|compare (?:my )?options|plan my (?:cash flow|next two cycles)|which (?:bills|debts|payments|plans) (?:can i move|can be moved)|how (?:can|do) i cover (?:my |the |this )?(?:shortfall|gap))[?.!]*$/i.test(String(raw).trim())) {
       return { html: planningHtml(), __path: 'rule:planning' };
     }
@@ -2825,6 +2828,13 @@
     var el = msgEl(m);
     bindActions(el, m);
     attachReviews(el, m);
+    if (m.replyTopic === 'rule:payoff' && m.who === 'bot') {
+      var launch = document.createElement('button');
+      launch.className = 'c-act'; launch.textContent = 'Open calculator';
+      launch.onclick = function () { launch.remove(); debtForm(el); scrollBottom(); };
+      el.appendChild(launch);
+      if (m.freshPayoff) launch.click();
+    }
     msgsEl.appendChild(el);
     showReplies(m);
     scrollBottom();
@@ -3067,7 +3077,7 @@
         // v75.16: a question goes to the router first; any failure keeps the rules' answer
         // The common shortcut questions have precise local answers.
         var localShortcut = res && !res.llm && /^(how much is free|what[’']s due this week|who owes me|show my plans|top spending)[?]?$/i.test(v);
-        if (localShortcut || (res && res.__path === 'rule:planning')) return showRes(res);
+        if (localShortcut || (res && (res.__path === 'rule:planning' || res.__path === 'rule:payoff'))) return showRes(res);
         if (routeWanted(res, ctx)) {
           return window.FinAI.generate(routerPrompt(v, recentHist), { maxNew: 160 }).then(function (txt) {
             var rr = null;
@@ -3088,6 +3098,7 @@
         }
         return saveMsg(bm).then(function () {
           if (typing.parentNode) typing.parentNode.removeChild(typing);
+          if (bm.replyTopic === 'rule:payoff') bm.freshPayoff = true;
           appendMsg(bm);
           updateFresh(ctx);
         });
@@ -3201,6 +3212,112 @@
       };
     });
   }
+  // Fixed monthly budget, interest posted before payment. Centavos throughout.
+  function payoff(rows, budget, byRate) {
+    var cash = Math.round(budget * 100), interest = 0, months = 0, first = [];
+    var active = rows.map(function (x) {
+      return { name: x.name, rate: x.apr, left: Math.round(x.balance * 100), min: Math.round(x.min * 100) };
+    });
+    while (active.length && months < 600) {
+      var pool = cash, previous = 0;
+      active.forEach(function (x) {
+        previous += x.left;
+        var charge = Math.round(x.left * x.rate / 1200);
+        interest += charge; x.left += charge;
+        x.pay = Math.min(x.left, x.min); x.left -= x.pay; pool -= x.pay;
+      });
+      if (pool < 0) return { error: 'Monthly budget is below the required payments.' };
+      active.sort(function (a, b) {
+        return byRate ? b.rate - a.rate || a.left - b.left : a.left - b.left || b.rate - a.rate;
+      });
+      var remaining = 0;
+      active.forEach(function (x) {
+        var extra = Math.min(pool, x.left);
+        x.left -= extra; pool -= extra; x.pay += extra; remaining += x.left;
+        if (!months) first.push({ name: x.name, amount: x.pay / 100 });
+      });
+      if (!Number.isSafeInteger(remaining) || !Number.isSafeInteger(interest)) return { error: 'Check the balances and rates.' };
+      if (remaining >= previous && active.length === 1) return { error: 'The payment does not reduce the remaining balance.' };
+      active = active.filter(function (x) { return x.left > 0; });
+      months++;
+    }
+    return active.length ? { error: 'No payoff within 50 years at these amounts.' } :
+      { months: months, interest: interest / 100, first: first };
+  }
+  function debtForm(host) {
+    var snap = F.effectiveSnap && F.effectiveSnap();
+    var data = snap ? (snap.cards || []).filter(function (x) { return x.balance > 0; }).slice() : [];
+    var base = F.getBase && F.getBase();
+    ((base && base.accounts) || []).forEach(function (a) {
+      if (a.kind === 'debt' && a.value > 0) data.push({ name: a.name, balance: a.value });
+    });
+    ((snap && snap.obligations && snap.obligations.debts) || []).forEach(function (d) {
+      if (!data.some(function (x) { return x.name === d.name; })) data.push(d);
+    });
+    var form = document.createElement('form');
+    form.className = 'debt-preview';
+    var list = document.createElement('div'), result = document.createElement('div');
+    form.appendChild(list);
+    function field(parent, title, value, textField) {
+      var label = document.createElement('label'), input = document.createElement('input');
+      label.textContent = title;
+      input.required = true; input.autocomplete = 'off';
+      if (textField) input.maxLength = 80;
+      else { input.inputMode = 'decimal'; input.maxLength = 14; }
+      input.value = value == null ? '' : value;
+      label.appendChild(input); parent.appendChild(label);
+      return input;
+    }
+    function button(parent, title, fn) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = title; b.className = 'c-act'; b.onclick = fn;
+      parent.appendChild(b); return b;
+    }
+    function add(x) {
+      var row = document.createElement('div'); row.className = 'debt-input';
+      field(row, 'Debt', x.name, true); field(row, 'Balance (₱)', x.balance);
+      field(row, 'APR (%)', null); field(row, 'Minimum (₱)', null);
+      button(row, 'Remove', function () { row.remove(); result.textContent = ''; });
+      list.appendChild(row);
+    }
+    (data.length ? data : [{}]).forEach(add);
+    button(form, '+ Debt', function () { add({}); result.textContent = ''; scrollBottom(); });
+    var total = field(form, 'Total monthly payment (₱)', null);
+    button(form, 'Compare payoff', null).type = 'submit';
+    form.appendChild(result);
+    form.oninput = function () { result.textContent = ''; };
+    function read(el) {
+      var val = el.value.trim();
+      return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(val) ? Number(val.replace(/,/g, '')) : NaN;
+    }
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var rows = Array.prototype.map.call(list.children, function (row) {
+        var f = row.querySelectorAll('input');
+        return { name: f[0].value.trim(), balance: read(f[1]), apr: read(f[2]), min: read(f[3]) };
+      });
+      var budget = read(total);
+      if (!(budget > 0) || !rows.length || rows.some(function (x) {
+        return !x.name || !(x.balance > 0 && x.apr >= 0 && x.min >= 0);
+      })) { result.textContent = 'Check each amount, minimum and annual rate. Use 0 for an interest-free debt.'; return; }
+      var a = payoff(rows, budget, true), b = payoff(rows, budget, false);
+      function show(title, x) {
+        if (x.error) return block(title, line(x.error));
+        return block(title, line('<b>' + x.months + ' months · ' + peso(x.interest) + ' interest</b>') +
+          '<details><summary>First month</summary>' + x.first.map(function (y) { return kv(esc(y.name), peso(y.amount)); }).join('') + '</details>');
+      }
+      var lead = '';
+      if (!a.error && !b.error) {
+        var diff = r2(a.interest - b.interest);
+        lead = line(diff ? (diff < 0 ? 'Highest rate' : 'Smallest balance') + ' first saves ' + peso(Math.abs(diff)) + ' in estimated interest.' : 'Both estimates have the same interest.');
+      }
+      result.innerHTML = pesoHtml(lead + show('Highest rate first', a) + show('Smallest balance first', b) +
+        line('Fixed APR ÷ 12, fixed minimums, no fees or new charges. Check your terms. No payments scheduled.'));
+      scrollBottom();
+    };
+    host.appendChild(form);
+  }
+
   function planningHtml() {
     currentPreview = null;
     var hn = heroNums(), p = hn && hn.p, e = F.effectiveSnap && F.effectiveSnap();
@@ -3319,7 +3436,7 @@
     var due = 'What’s due this week?', free = 'How much is free?';
     var next = {
       'rule:intentStatus': [due, 'Show options'],
-      'rule:planning': [due, 'Show my plans'],
+      'rule:planning': [due, 'Debt plan'],
       'rule:intentDue': [free, 'Show my plans'],
       'rule:intentPayday': [due, free],
       'rule:intentBalance': [free, due],
@@ -3344,7 +3461,7 @@
     var el = byId('chatChips');
     if (!el) return;
     el.innerHTML = '';
-    dynamicChips().forEach(function (c) {
+    dynamicChips().concat([{ t: 'Debt plan', say: 'Debt plan' }]).forEach(function (c) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip' + (c && c.warn ? ' warn' : '');
@@ -3399,6 +3516,7 @@
     parseRoute: parseRoute, routeWanted: routeWanted, routeAnswer: routeAnswer, routerPrompt: routerPrompt, // v75.16
     storyMonth: storyMonth,
     fuzzyNameIn: fuzzyNameIn,
+    payoff: payoff,
     simulateCycles: simulateCycles,
     homeNotice: homeNotice,
     open: openChat,
