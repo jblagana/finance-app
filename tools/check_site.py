@@ -171,7 +171,7 @@ def main():
               "f_category", "f_account", "f_date", "f_note", "chargeHint",
               "chatHead", "chatTitle", "chatFresh", "chatInfo",
               "chatMsgs", "chatChips", "chatInRow", "chatInput", "chatSend",
-              "chatTip", "chatTipText", "chatInfoView", "chatInfoBody",
+              "chatPlus", "chatInfoView", "chatInfoBody",
               "addSheet", "setSheet", "scrim", "addBtn", "setBtn", "addClose", "setClose",
               "baseStatus", "baseBody", "baseMigrated", "homeOpenSet", "homeCoach",
               "impBtn", "impFile", "snack", "swToast", "swReload",
@@ -268,7 +268,7 @@ def main():
           and "function forceOnline" in aijs
           and "localStorage.getItem(FORCE_KEY) !== '0'" in aijs)
     check("chat input placeholder is short; owed name placeholder is back",
-          'placeholder="Ask or log — understands Taglish too"' in html and 'placeholder="e.g. Vhal"' in html)  # v75.20: the input hint
+          'placeholder="Ask or log…"' in html and 'aria-label="Ask or log — understands Taglish too"' in html and 'placeholder="e.g. Vhal"' in html)  # v75.20: the input hint
 
     print("\n== Add expense sheet (v50 layout) ==")
     check("Amount, then Category, then the Paid with + Date row",
@@ -1237,17 +1237,14 @@ def main():
     check("availability LED wired (chat header + settings note)",
           'id="coachLed"' in html and ".coach-led" in html
           and "function refreshRemoteNote" in aijs)
-    check("chat header (v68 Jan add-on → v69): the 'i' info button TOGGLES the full 'what I can do' details (tap 'i' again to close — the back button is gone; scrim / Esc also close); the rotating example strip is pinned below the header, DISPLAY-ONLY (tap does nothing), rendered as a quoted example in italics",
-          'id="chatInfo"' in html  # v74.29: the boss asked for a close ✕ again — #chatClose is back (its own v74.29 pin)
-          and 'id="chatTip"' in html and 'id="chatTipText"' in html
-          and 'id="chatInfoView"' in html and 'id="chatInfoBack"' not in html
+    check("Coach header retains help, quick actions collapse and follow-ups stay in the thread",
+          'id="chatInfo"' in html and 'id="chatInfoView"' in html and 'id="chatInfoBack"' not in html
           and "function openInfoView" in chatjs and "function closeInfoView" in chatjs
-          and "function toggleInfoView" in chatjs
-          and "intentHelp('help')" in chatjs
-          and "TIPS[tipIdx]" in chatjs and "setInterval" in chatjs
-          and "closeInfo" in chatjs and "closeInfo" in js
-          and "tip.onclick" not in chatjs and "font-style:italic" in html
-          and "<b>Try</b>" in html and "<b>Tip</b>" not in html)
+          and "function toggleInfoView" in chatjs and "intentHelp('help')" in chatjs
+          and "closeInfo" in js and 'id="chatTip"' not in html and "renderTip" not in chatjs
+          and 'aria-controls="chatChips" aria-expanded="false"' in html
+          and "#chatChips[hidden]{display:none}" in html and "function showReplies(m)" in chatjs
+          and "setShortcuts(false)" in chatjs)
     check("the bot is Coach Fin (v69): the header title + self-introductions + both LLM system prompts; the name is separate from the user's display name in Settings (the greeting still uses coachName())",
           'id="chatTitle">Coach Fin' in html and "You are Coach Fin" in chatjs
           and "I’m <b>Fin</b> — your money coach" in chatjs
@@ -2942,7 +2939,7 @@ def main():
           and "      markDone(m);\n      closeChat();\n      if (F.openSettings) F.openSettings();" in rd("chat.js")
           and "Money tab" not in rd("chat.js") and "'75.21': [" in js)
     check("v75.20 (boss-approved chat mockup https://claude.ai/artifact/CyEyTAUr7Se5by6meyWrgx): header = Coach Fin + the LED (no 'as of', no TRY bar), the input hint, log cards ask + confirm on the card with Undo (no second message), one-line drafts = 'Update X to Y?' + Confirm / Discard, the peso sign, situation chips, What I can do = tappable groups. Chat smoke v75.20",
-          "#chatFresh,#chatTip{display:none!important}" in html and "function helpHtml() {" in rd("chat.js")
+          "#chatFresh{display:none!important}" in html and "function helpHtml() {" in rd("chat.js")
           and "function draftHtml(lines, ctx, extra) {" in rd("chat.js") and "function doneRowHtml(m) {" in rd("chat.js")
           and "function situationChips() {" in rd("chat.js") and "function pesoHtml(h) {" in rd("chat.js")
           and "Draft: base-data changes" not in rd("chat.js") and "salaryRowChip: salaryRowChip," in js

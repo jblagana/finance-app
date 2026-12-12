@@ -507,34 +507,10 @@
     return { html: helpHtml() };
   }
 
-  // v68 (Jan add-on) → v69: the rotating examples under the chat header — each
-  // is a phrase the rule engine answers locally (status / prepay, plans, log
-  // incl. casual "ate at jollibee 250", charge check, urgent, story mode incl.
-  // the percent / delta / payday grammar and the v69 "i have landbank 600"
-  // account update). Deterministic + offline. DISPLAY-ONLY since v69 — tapping
-  // the strip does nothing; it shows a quoted example to type, in italics.
-  var TIPS = [
-    'how much is free?',
-    'my 14th prepay',
-    'what’s coming up?',
-    'ate at jollibee 250',
-    'log expense 500 food on maya',
-    'can i charge 2,500 on Maya?',
-    'urgent: car repair 8,000 this week',
-    'i have landbank 600',
-    'my salary in october is 25k',
-    'water in october same as last month +500',
-    'one-off: power bill 1,500 after payday',
-    'plan: shoes 1,500 on the 20th'
-  ];
-  var tipIdx = 0;
-  function renderTip(text) {
-    var el = byId('chatTipText');
-    if (el) el.textContent = '“' + text + '”'; // v69: a quoted example (italic via CSS)
-  }
   // The info panel shows the exact "What I can do" card (intentHelp's own
   // output, so it can never drift from typing help) with a way back.
   function openInfoView() {
+    setShortcuts(false);
     var ov = byId('coachOv');
     var view = byId('chatInfoView');
     var body = byId('chatInfoBody');
@@ -2839,6 +2815,7 @@
     var el = msgEl(m);
     bindActions(el, m);
     msgsEl.appendChild(el);
+    showReplies(m);
     scrollBottom();
   }
   function renderMsgs(rows) {
@@ -3058,6 +3035,8 @@
   function send(text) {
     var v = String(text || '').trim();
     if (!v || !msgsEl) return;
+    setShortcuts(false);
+    clearReplies();
     var um = { id: chatId(), who: 'user', text: v, at: new Date().toISOString() };
     saveMsg(um).then(function () { appendMsg(um); });
     var typing = document.createElement('div');
@@ -3087,6 +3066,7 @@
       function showRes(res) {
         if (res.llm) return sendLlm(res, ctx, typing);
         var bm = { id: chatId(), who: 'bot', html: res.html, actions: res.actions || [], at: new Date().toISOString() };
+        bm.replyTopic = res.__path;
         if (res.storyLines) bm.storyLines = res.storyLines; // v35: the draft lives on the message (persisted in the chat store)
         if (res.storyRaw) bm.storyRaw = res.storyRaw;
         if (res.storyLines && res.storyLines.length) {
@@ -3112,10 +3092,10 @@
   function welcomeHtml() {
     var n = coachName();
     return '<div class="c-block"><div class="c-t">' + (n ? 'Hey ' + esc(n) : 'Hey') + '</div>' +
-      '<div class="ins-line">I’m <b>Fin</b> — your money coach. I read the numbers; I do not judge the ramen 🍜 (Mostly.) Ask me anything about your plan, or tell me when something unexpected comes up. Everything is stored on this phone.</div>' +
-      '<div class="ins-line">Try: <b>“how much is free?”</b> · <b>“plan: shoes 1,500 on the 20th”</b> · <b>“urgent: car repair 8,000 this week”</b> · <b>“my salary in october is 25k, water went up to 1,800”</b></div></div>';
+      '<div class="ins-line">I’m <b>Fin</b> — your money coach. I read the numbers; I do not judge the ramen 🍜 (Mostly.)</div></div>';
   }
   function openChat() {
+    setShortcuts(false);
     closeInfoView(); // v68 (Jan add-on): a fresh open starts at the chat, not the info panel
     if (window.FinAI && window.FinAI.refreshLed) window.FinAI.refreshLed();
     loadChat().then(function (rows) {
@@ -3151,6 +3131,41 @@
       F.setTab('home');
     }
   }
+  function setShortcuts(open) {
+    var tray = byId('chatChips'), plus = byId('chatPlus');
+    if (tray) tray.hidden = !open;
+    if (plus) plus.setAttribute('aria-expanded', String(open));
+  }
+  function clearReplies() {
+    var row = byId('chatReplies');
+    if (row && row.parentNode) row.parentNode.removeChild(row);
+  }
+  function showReplies(m) {
+    clearReplies();
+    if (m.who !== 'bot' || (m.actions && m.actions.length)) return;
+    var due = 'What’s due this week?', free = 'How much is free?';
+    var next = {
+      'rule:intentStatus': [due, 'Who owes me?'],
+      'rule:intentDue': [free, 'Show my plans'],
+      'rule:intentPayday': [due, free],
+      'rule:intentBalance': [free, due],
+      'rule:intentOwed': [free],
+      'rule:intentGreet': [free, due],
+      'rule:intentSpend': ['Top spending', free]
+    }[m.replyTopic];
+    if (!Array.isArray(next)) return;
+    var row = document.createElement('div');
+    row.id = 'chatReplies';
+    next.forEach(function (text) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.textContent = text;
+      b.onclick = function () { send(text); };
+      row.appendChild(b);
+    });
+    msgsEl.appendChild(row);
+  }
   function renderChips() {
     var el = byId('chatChips');
     if (!el) return;
@@ -3160,7 +3175,7 @@
       b.type = 'button';
       b.className = 'chip' + (c && c.warn ? ' warn' : '');
       b.textContent = (c && c.t) || c;
-      b.onclick = function () { if (c && c.fn) c.fn(); else send((c && c.say) || c); };
+      b.onclick = function () { setShortcuts(false); if (c && c.fn) c.fn(); else send((c && c.say) || c); };
       el.appendChild(b);
     });
   }
@@ -3181,14 +3196,14 @@
     };
     msgsEl.addEventListener('click', tryTap);
     var ib = byId('chatInfoBody'); if (ib) ib.addEventListener('click', tryTap);
-    var tip = byId('chatTip');
-    if (tip) {
-      renderTip(TIPS[tipIdx]);
-      // v69: display-only — tapping the strip does nothing on purpose; the
-      // quoted example is there to be typed.
-      // ~8s rotation — deterministic: a fixed list, a plain counter
-      setInterval(function () { tipIdx = (tipIdx + 1) % TIPS.length; renderTip(TIPS[tipIdx]); }, 8000);
-    }
+    var plus = byId('chatPlus');
+    if (plus) plus.onclick = function () {
+      var open = plus.getAttribute('aria-expanded') !== 'true';
+      if (open) renderChips();
+      setShortcuts(open);
+      if (open) scrollBottom();
+    };
+    inputEl.addEventListener('focus', function () { setShortcuts(false); });
     var s = byId('chatSend');
     if (s) s.onclick = function () { send(inputEl.value); inputEl.value = ''; };
     if (inputEl) inputEl.addEventListener('keydown', function (e) {
