@@ -1210,6 +1210,11 @@
       pw.net < 0 ? 'Without the salary next cycle ends ' + peso(Math.abs(pw.net)) + ' short — the dues there are more than you would have.' : 'Without it you still get through next cycle’s dues with ' + peso(pw.net) + ' left.',
       pw.net < 0 ? 'bad' : 'good') + freshness(ctx) };
   }
+  // Salary projections begin at the cycle boundary. An unpaid occurrence
+  // stays overdue across that boundary, just as it does in Bills & plans.
+  function overduePlans(today) {
+    return F.planWindowTotal({ start: '0001-01-01', end: addDaysISO(today, -1) }).items;
+  }
   function intentDue(t, ctx) {
     if (!/\b(due|bills?|dues|coming up|upcoming|to pay|need to pay|have to pay|payables?)\b/.test(t)) return null;
     if (/\b(spend|spent|log|paid|bought)\b/.test(t) && !/\bdue\b/.test(t)) return null;
@@ -1220,7 +1225,9 @@
     else if (/\btomorrow\b/.test(t)) { to = addDaysISO(today, 1); scope = 'by tomorrow'; }
     else if (/\b(this|next 7 days|7 days)\s*week\b|\bweek\b/.test(t)) { to = addDaysISO(today, 6); scope = 'the next 7 days'; }
     else if (pp) to = pp.end;
-    var items = ((pp && pp.planItems) || []).map(function (x) { return { name: x.name, date: x.date, amount: x.amount }; }).concat(cardBills(ctx));
+    var items = overduePlans(today).concat(((pp && pp.planItems) || []).filter(function (x) {
+      return x.date >= today;
+    })).map(function (x) { return { name: x.name, date: x.date, amount: x.amount }; }).concat(cardBills(ctx));
     items = items.filter(function (x) { return x.date && (x.date < today || !to || x.date <= to); });
     items.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
     if (!items.length) return { html: block('Due ' + scope, line('Nothing due ' + scope + '.'), null, 'good') + freshness(ctx) };
@@ -2740,7 +2747,7 @@
     var out = [];
     try {
       var hn = heroNums(), pp = hn && hn.p, today = todayISO();
-      var late = ((pp && pp.planItems) || []).filter(function (x) { return x.date < today; }).length;
+      var late = overduePlans(today).length;
       if (late) out.push({ t: 'What\u2019s due \u00b7 ' + late + ' late', say: 'what\u2019s due this week', warn: true });
       else if (pp && pp.planCount) out.push({ t: 'What\u2019s due', say: 'what\u2019s due this week' });
       var cd = F.cycleData ? F.cycleData() : null;
@@ -3100,21 +3107,22 @@
   // Same local projection as the Home hero. No automatic request or chat write.
   function homeNotice() {
     var hn = heroNums(), today = todayISO();
-    if (!hn || !hn.p) return null;
-    var late = (hn.p.planItems || []).filter(function (x) { return x.date && x.date < today; });
-    var short = hn.free < -0.004;
+    var late = overduePlans(today);
+    var short = hn && hn.free < -0.004;
     if (!short && !late.length) return null;
     var name = coachName(), hi = name ? 'Hey ' + esc(name) + ', ' : 'Hey, ';
-    var amount = '₱' + Math.abs(hn.free).toLocaleString('en-US', {maximumFractionDigits:2});
-    var text = short ? 'you could be <strong>' + amount + ' short</strong> this cycle. Want a hand?'
-      : 'you have <strong>' + late.length + ' overdue plan' + (late.length === 1 ? '' : 's') + '</strong>. Want to review?';
-    var rows = short ? heroBridge(hn) : late.map(function (x) {
+    var amount = short ? '₱' + Math.abs(hn.free).toLocaleString('en-US', {maximumFractionDigits:2}) : '';
+    var text = late.length ? 'you have <strong>' + late.length + ' overdue plan' + (late.length === 1 ? '' : 's') + '</strong>' +
+      (short ? ' and could be <strong>' + amount + ' short</strong> this cycle' : '') + '. Want to review?'
+      : 'you could be <strong>' + amount + ' short</strong> this cycle. Want a hand?';
+    var rows = late.map(function (x) {
       return kv(esc(x.name) + ' · ' + dShort(x.date), peso(x.amount));
     }).join('');
     var tip = short ? 'Check which bills are due first. If a payment date is flexible, confirm the new date before moving it in Plans.'
       : 'Check for payments you already made before changing any dates in Plans.';
-    return { key: today + (short ? ':short' : ':late'), text: hi + text,
-      html: block(short ? amount + ' short this cycle' : 'Overdue plans', rows, tip, 'warn') };
+    return { key: today + (short ? ':short' : '') + (late.length ? ':late:' + late.length : ''), text: hi + text,
+      html: (late.length ? block('Overdue plans', rows, short ? null : tip, 'warn') : '') +
+        (short ? block(amount + ' short this cycle', heroBridge(hn), tip, 'warn') : '') };
   }
   function openChat(notice) {
     function showRows(rows) {

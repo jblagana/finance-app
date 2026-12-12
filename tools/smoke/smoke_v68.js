@@ -4,6 +4,7 @@ var path = require('path');
 global.window = global;
 global.localStorage = { getItem: function () { return null; }, setItem: function () {}, removeItem: function () {} };
 global.window.FinApp = {
+  planWindowTotal: function () { return { items: [] }; },
   merchantCatFor: function () { return null; },
   idbAll: function () { return Promise.resolve([]); },
   idbPut: function () { return Promise.resolve(); },
@@ -468,4 +469,27 @@ v70hm('how much → status', 'how much');
   var stOk = !!st && st.__path !== 'rule:intentSpend';
   console.log('--- v75.59 "how much can i spend per day" stays off the ledger answer ' + (stOk ? 'OK' : 'FAIL path=' + (st && st.__path)));
   if (!stOk) process.exitCode = 1;
+})();
+
+// An older unpaid plan survives cycle rollover and a simultaneous deficit.
+(function overdueNotice() {
+  var assert = require('node:assert/strict'), F = window.FinApp;
+  var late = { name: 'Earlier rent', date: '2020-01-01', amount: 250 };
+  var free = 500;
+  F.insightsData = function () { return { freeNet: free }; };
+  F.cycleProjection = function () { return { planItems: [], liquid: 500 }; };
+  F.planWindowTotal = function (range) {
+    return { items: range.start <= late.date && late.date <= range.end ? [late] : [] };
+  };
+  assert.match(fc.homeNotice().html, /Earlier rent/);
+  free = -100;
+  var both = fc.homeNotice();
+  assert.match(both.text, /1 overdue plan/);
+  assert.match(both.html, /Earlier rent/);
+  assert.match(both.html, /short this cycle/);
+  F.planWindowTotal = function () { return { items: [] }; };
+  assert.notEqual(fc.homeNotice().key, both.key);
+  free = 500;
+  assert.equal(fc.homeNotice(), null);
+  console.log('Earlier-cycle notice and concurrent shortfall OK');
 })();
