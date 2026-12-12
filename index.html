@@ -1917,6 +1917,36 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
 .owed-sync-review fieldset{min-width:0;margin:10px 0;border:1px solid var(--line);border-radius:8px}
 .owed-sync-review label{display:block;padding:6px 0}.owed-sync-review input[type=radio]{width:auto;margin-right:7px}
 .owed-sync-review button{margin-top:6px}
+
+/* Anchor to the first 44px button in the header pill. */
+.hwrap{position:relative}
+#finTip{position:absolute;top:calc(100% + 11px);right:0;width:min(289px,100vw - 32px);
+ background:#1c3738;color:#f4fbf8;border:1px solid #468777;border-radius:20px 12px 20px 20px;
+ padding:15px 17px 12px;box-shadow:0 13px 35px #03091266,0 3px 9px #03091233;
+ transform-origin:calc(100% - 113px) -10px}
+#finTip::before{content:"";position:absolute;right:105px;top:-8px;width:14px;height:14px;
+ background:inherit;border-left:1px solid #468777;border-top:1px solid #468777;transform:rotate(45deg);border-radius:3px 0 0}
+#finTip p{margin:0 0 10px;font-size:15px;line-height:1.48;text-wrap:pretty;overflow-wrap:anywhere}
+#finTip strong{color:#ffda98}
+#finTip button{font:inherit;font-size:13px;font-weight:650;padding:0 14px;border:0;border-radius:22px;min-height:42px;cursor:pointer;background:transparent;color:#c4dcd8}
+#finTip #finShow{background:#67e4b4;color:#092c21}
+#hdCoach.unread::before{content:"";position:absolute;top:6px;left:5px;width:7px;height:7px;background:#ffc45c;border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+ #hdCoach.unread svg{transform-origin:50% 80%;animation:finNudge 3.6s .28s ease-in-out infinite}
+ #hdCoach.unread::before{animation:finSpark .8s .42s}
+ #finTip{animation:finSpeak .46s .72s both}
+ #boot:not(.off) ~ #topbar #finTip{animation-play-state:paused}
+}
+@keyframes finNudge{
+ 0%,24%,100%{transform:none}
+ 6%{transform:translateY(-6px) rotate(-12deg) scale(1.1)}
+ 11%{transform:translateY(0) rotate(7deg)}
+ 17%{transform:translateY(-3px) rotate(-6deg)}
+ 48%{transform:translateY(-2px) rotate(3deg)}
+ 72%{transform:translateY(-1px) rotate(-2deg)}
+}
+@keyframes finSpark{0%,100%{opacity:0}25%,70%{opacity:1}}
+@keyframes finSpeak{0%{opacity:0;transform:scale(.12)}55%{opacity:1;transform:scale(1.025)}80%{transform:scale(.99)}100%{opacity:1;transform:none}}
 </style>
 <style>
 #userTour{color:var(--ink);background:transparent;border:0;padding:0;margin:0;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden}
@@ -1987,6 +2017,11 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
       <button class="hd-live" id="hdLive" type="button" aria-label="Wallet"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a1 1 0 0 1 1 1v2.5"/><path d="M4 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M20 9.5h-4a2.5 2.5 0 0 0 0 5h4z"/><circle cx="16.3" cy="12" r=".9" fill="currentColor"/></svg></button>
       <button class="gear" id="setBtn" type="button" aria-label="Settings">⚙&#xFE0E;</button>
       </div>
+      <aside id="finTip" hidden aria-label="Coach Fin">
+        <p id="finTipText" aria-live="polite"></p>
+        <button type="button" id="finShow">Show options</button>
+        <button type="button" id="finLater">Later</button>
+      </aside>
     </div>
   </header>
 </div>

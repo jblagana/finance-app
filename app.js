@@ -8634,6 +8634,7 @@
     return n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : 'Due in ' + n + ' days';
   }
   function renderHero() {
+    refreshNotice();
     var el = byId('hero'); if (!el) return;
     var s = effectiveSnap();
     if (!s) { el.style.display = 'none'; heroVal = null; return; }
@@ -15582,12 +15583,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.96, live: new Date(2026, 11, 12, 15, 14) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.97, live: new Date(2026, 11, 12, 17, 44) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.97': ['Coach Fin flags a projected shortfall or overdue plan on Home. Later hides the bubble. Open Coach to review it on this device.'],
     '75.96': ['Coach now asks before sharing financial context. Choose a connection and set a daily usage limit in Settings → Coach. Direct keys last until reload.'],
     '75.95': ['Coach quick actions now smoothly change from a plus to a close icon.'],
     '75.94': ['Tap + in Coach Fin for quick actions. Follow-up questions appear under relevant replies.'],
@@ -16727,6 +16729,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       title = tab === 'money' ? 'Bills & plans' : tab === 'ledger' ? 'Ledger' : 'Owed';
     }
     k.textContent = kick; t.textContent = title;
+    paintNotice();
     k.hidden = !kick; // v75.74: no empty line above the title
   }
   // v74.24 look upgrade: Dark / Light (Settings → Appearance; fin.theme). The
@@ -16747,15 +16750,48 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // v23: Coach is the floating bot; v24: floating bubble above the FAB;
   // v25: clicking the bot toggles the bubble (open, or close if already open);
   // v26: a tap outside the bubble (the scrim, incl. over the tabs) closes it
+  // Only the date, alert type and acknowledgement are persisted.
+  var finAlert = null, finSeen = '';
+  try { finSeen = localStorage.getItem('fin.coachNotice') || ''; } catch (e) {}
+  function markNotice(status) {
+    if (!finAlert) return;
+    finSeen = finAlert.key + ':' + status;
+    try { localStorage.setItem('fin.coachNotice', finSeen); } catch (e) {}
+  }
+  function paintNotice() {
+    var tip = byId('finTip'), bot = byId('hdCoach');
+    if (!tip || !bot) return;
+    var unread = !!finAlert && finSeen !== finAlert.key + ':read';
+    tip.hidden = !unread || shownTab !== 'home' || finSeen === finAlert.key + ':later';
+    bot.classList.toggle('unread', unread);
+    bot.setAttribute('aria-label', unread ? 'Open Coach Fin, unread message' : 'Open Coach Fin');
+  }
+  function refreshNotice() {
+    if (!byId('finTip')) return;
+    finAlert = null;
+    var chat = window.__financeChat;
+    if (state.base && chat && chat.homeNotice) finAlert = chat.homeNotice();
+    if (finAlert) {
+      byId('finTipText').innerHTML = finAlert.text;
+      if (byId('coachOv').classList.contains('show') && finSeen !== finAlert.key + ':read') markNotice('later');
+    }
+    paintNotice();
+  }
+  function laterNotice() {
+    markNotice('later');
+    paintNotice();
+  }
   function openCoach() {
     var ov = byId('coachOv');
     if (!ov) return;
+    var notice = finAlert && finSeen !== finAlert.key + ':read' ? finAlert : null;
+    if (notice) { markNotice('read'); paintNotice(); }
     fabPlacePanel(); // v72.15: anchor the panel to the bot BEFORE the scale-in
     ov.classList.add('show');
     var sc = byId('scrim');
     if (sc) sc.classList.add('show');
     syncScrollLock(); // v74.59
-    if (window.__financeChat && window.__financeChat.open) window.__financeChat.open();
+    if (window.__financeChat && window.__financeChat.open) window.__financeChat.open(notice);
   }
   function closeCoach() {
     var ov = byId('coachOv');
@@ -18238,6 +18274,17 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (ec) ec.onclick = function () { exportData('csv'); };
     // v74.24 look upgrade: the header's coach button (toggle), the coach card's
     // "Ask Fin anything", the theme segment
+    var tip = byId('finTip');
+    if (tip) {
+      byId('finShow').onclick = openCoach;
+      byId('finLater').onclick = function () { laterNotice(); byId('hdCoach').focus({ preventScroll: true }); };
+      document.addEventListener('pointerdown', function (e) {
+        if (!tip.hidden && !tip.contains(e.target) && !byId('hdCoach').contains(e.target)) laterNotice();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !tip.hidden) byId('finLater').click();
+      });
+    }
     var hc = byId('hdCoach');
     if (hc) hc.onclick = function () { var ov = byId('coachOv'); if (ov && ov.classList.contains('show')) closeCoach(); else openCoach(); };
     var af = byId('askFinBtn');

@@ -3097,16 +3097,39 @@
     return '<div class="c-block"><div class="c-t">' + (n ? 'Hey ' + esc(n) : 'Hey') + '</div>' +
       '<div class="ins-line">I’m <b>Fin</b> — your money coach. I read the numbers; I do not judge the ramen 🍜 (Mostly.)</div></div>';
   }
-  function openChat() {
+  // Same local projection as the Home hero. No automatic request or chat write.
+  function homeNotice() {
+    var hn = heroNums(), today = todayISO();
+    if (!hn || !hn.p) return null;
+    var late = (hn.p.planItems || []).filter(function (x) { return x.date && x.date < today; });
+    var short = hn.free < -0.004;
+    if (!short && !late.length) return null;
+    var name = coachName(), hi = name ? 'Hey ' + esc(name) + ', ' : 'Hey, ';
+    var amount = '₱' + Math.abs(hn.free).toLocaleString('en-US', {maximumFractionDigits:2});
+    var text = short ? 'you could be <strong>' + amount + ' short</strong> this cycle. Want a hand?'
+      : 'you have <strong>' + late.length + ' overdue plan' + (late.length === 1 ? '' : 's') + '</strong>. Want to review?';
+    var rows = short ? heroBridge(hn) : late.map(function (x) {
+      return kv(esc(x.name) + ' · ' + dShort(x.date), peso(x.amount));
+    }).join('');
+    var tip = short ? 'Check which bills are due first. If a payment date is flexible, confirm the new date before moving it in Plans.'
+      : 'Check for payments you already made before changing any dates in Plans.';
+    return { key: today + (short ? ':short' : ':late'), text: hi + text,
+      html: block(short ? amount + ' short this cycle' : 'Overdue plans', rows, tip, 'warn') };
+  }
+  function openChat(notice) {
+    function showRows(rows) {
+      renderMsgs(rows);
+      if (notice) appendMsg({ id: chatId(), who: 'bot', html: notice.html, replyTopic: 'rule:intentStatus' });
+    }
     setShortcuts(false);
     closeInfoView(); // v68 (Jan add-on): a fresh open starts at the chat, not the info panel
     if (window.FinAI && window.FinAI.refreshLed) window.FinAI.refreshLed();
     loadChat().then(function (rows) {
       if (!rows.length) {
         var m = { id: chatId(), who: 'bot', html: welcomeHtml(), at: new Date().toISOString() };
-        saveMsg(m).then(function () { rows.push(m); renderMsgs(rows); });
+        saveMsg(m).then(function () { rows.push(m); showRows(rows); });
       } else {
-        renderMsgs(rows);
+        showRows(rows);
       }
       // v55: restore the open draft after a reload so a follow-up reply still
       // corrects it instead of stacking a new draft
@@ -3228,6 +3251,7 @@
     parseRoute: parseRoute, routeWanted: routeWanted, routeAnswer: routeAnswer, routerPrompt: routerPrompt, // v75.16
     storyMonth: storyMonth,
     fuzzyNameIn: fuzzyNameIn,
+    homeNotice: homeNotice,
     open: openChat,
     close: closeChat,
     // v68 (Jan add-on): Esc closes the info panel first (true = it was open)
