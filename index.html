@@ -1846,8 +1846,14 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
 #chatFresh{display:none!important}
 #chatChips{flex-wrap:wrap;max-height:30vh;overflow:auto}
 #chatChips[hidden]{display:none}
-#chatPlus{flex:none;width:44px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:26px;line-height:1;border-radius:16px;cursor:pointer}
-#chatPlus[aria-expanded=true]{background:var(--acc);color:var(--accInk);transform:rotate(45deg)}
+#chatPlus:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#chatPlus{-webkit-tap-highlight-color:transparent;flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center;padding:0;cursor:pointer;
+ border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);
+ transition:border-radius .24s ease,background-color .2s,border-color .2s,color .2s}
+#chatPlus svg{transition:transform .24s cubic-bezier(.22,.8,.28,1)}
+#chatPlus[aria-expanded=true]{border-radius:24px;background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+#chatPlus[aria-expanded=true] svg{transform:rotate(45deg)}
+@media(prefers-reduced-motion:reduce){#chatPlus,#chatPlus svg{transition:none}}
 #chatInput{border-radius:24px;font-size:16px}
 #chatSend{border-radius:50%}
 #chatReplies{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
@@ -2417,7 +2423,9 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
   <div id="chatMsgs"></div>
   <div id="chatChips" role="group" aria-label="Quick actions" hidden></div>
   <div id="chatInRow">
-    <button type="button" id="chatPlus" aria-controls="chatChips" aria-expanded="false" aria-label="Quick actions">+</button>
+    <button type="button" id="chatPlus" aria-controls="chatChips" aria-expanded="false" aria-label="Quick actions">
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h18M12 3v18"/></svg>
+    </button>
     <input id="chatInput" type="text" aria-label="Ask or log — understands Taglish too" placeholder="Ask or log…" autocomplete="off" spellcheck="false">
     <button id="chatSend" aria-label="Send" type="button">Send</button>
   </div>
