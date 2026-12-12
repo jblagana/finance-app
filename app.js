@@ -11540,6 +11540,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (!form || !form.querySelector) return;
     var amtIn = form.querySelector('.oent-amt'); // v74.95: the blank-amount hint
     if (amtIn) {
+      amtIn.isOwedTotal = dir === 'ipf' || dir === 'tpf';
+      owedExprHint(amtIn);
       var settleA = (form.getAttribute && !form.getAttribute('data-ow-edit')) ? owedSettleAmount(form.getAttribute('data-ow-for'), dir) : 0;
       amtIn.placeholder = settleA > 0 ? 'Blank = ' + money(settleA) + ' (all of it)' : '';
     }
@@ -14031,13 +14033,15 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var eq = input && input.parentElement ? input.parentElement.querySelector('.oent-eq') : null;
     if (!eq) return;
     var raw = String(input.value || '').trim();
-    if (!raw) { eq.textContent = ''; eq.className = 'oent-eq'; return; }
-    var v = evalExpr(raw);
+    var v = raw ? evalExpr(raw) : null;
+    var hideResult = input.isOwedTotal && (!raw || v > 0);
+    eq.style.display = hideResult ? 'none' : '';
+    if (!raw || hideResult) { eq.textContent = ''; eq.className = 'oent-eq'; return; }
     if (v === null) {
       eq.textContent = 'plain numbers, or quick sums like 300-125+10';
       eq.className = 'oent-eq bad';
     } else if (v <= 0) {
-      eq.textContent = '= ' + money(v) + ' · must be more than 0';
+      eq.textContent = input.isOwedTotal ? 'Must be more than 0' : '= ' + money(v) + ' · must be more than 0';
       eq.className = 'oent-eq bad';
     } else {
       eq.textContent = '= ' + money(v);
@@ -14296,7 +14300,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
                 var preM = (preDir === 'tpf') ? String(ee.amt) : (preIpFMine ? String(preIpFMine) : '');
                 var preTh = (preDir === 'ipf') ? String(ee.amt) : (preDir === 'tpf' && ee.theirs ? String(ee.theirs) : '');
                 var a3 = f3.querySelector('.oent-amt');
-                a3.value = preT; owedExprHint(a3);
+                a3.value = preT;
                 var m3 = f3.querySelector('.oent-mine');
                 if (m3) m3.value = preM;
                 var th3 = f3.querySelector('.oent-theirs');
@@ -15578,12 +15582,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.92, live: new Date(2026, 11, 10, 15, 46) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 75.93, live: new Date(2026, 11, 12, 12, 0) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '75.93': ['Removed the duplicate result under Total when adding or editing Owed entries.'],
     '75.92': ['Removed the “Already included in my account balance” checkbox from the salary form.'],
     '75.91': ['Salary entries remember the cycle they cover. When payday comes early, Home sets aside the next cycle’s bills and savings and spreads your free cash through that cycle’s end. The next-cycle peek shows the pay as received.'],
     '75.90': ['Settings now opens only as tall as its rows, so there is no empty space under them; a longer page still scrolls.'],
