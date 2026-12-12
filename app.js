@@ -15583,12 +15583,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 75.99, live: new Date(2026, 11, 12, 18, 6) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.01, live: new Date(2026, 11, 12, 18, 16) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.01': ['Ask Coach to “Show options” for a two-cycle preview. Compare unused optional budgets and conditional payment moves without editing your plans.'],
     '75.99': ['Unread Coach alerts stay visible across Home, Plans, Ledger and Owed. Tap Later to hide the bubble or open Coach to read it.'],
     '75.98': ['Coach now flags unpaid plans from earlier cycles, even alongside a cash shortfall.'],
     '75.97': ['Coach Fin flags a projected shortfall or overdue plan on Home. Later hides the bubble. Open Coach to review it on this device.'],

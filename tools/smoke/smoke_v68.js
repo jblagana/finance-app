@@ -493,3 +493,32 @@ v70hm('how much → status', 'how much');
   assert.equal(fc.homeNotice(), null);
   console.log('Earlier-cycle notice and concurrent shortfall OK');
 })();
+
+// Two-cycle previews must conserve carry, avoid double reservations and never write.
+(function planningPreview() {
+  var assert = require('node:assert/strict');
+  var bill = { name: 'Phone', date: '2026-12-13', amount: 1000 };
+  var input = { today: '2026-12-12', free: -400, next: 150, earlier: 0,
+    budgets: [{ name: 'Fun', amount: 500 }], bills: [bill] };
+  function preview(changes) { return fc.simulateCycles(Object.assign({}, input, changes)); }
+  var original = JSON.stringify(input);
+  var options = preview().options;
+  assert.deepEqual(options.map(function (o) { return [o.now, o.next]; }), [[0, 550], [600, 150]]);
+  assert.equal(options[0].cuts[0].amount, 400);
+  assert.equal(preview({ early: true }).options.length, 1);
+  assert.equal(preview({ next: -501 }).options.length, 0);
+  assert.equal(preview({ budgets: [], today: bill.date }).options.length, 0);
+  assert.equal(preview({ budgets: [], today: '2026-12-14' }).options.length, 0);
+  var pair = preview({ bills: [bill, bill], budgets: [], free: -1500 }).options;
+  assert.equal(pair.length, 1);
+  assert.deepEqual([pair[0].now, pair[0].next], [500, 150]);
+  var combo = preview({ free: -1200.01 }).options[0];
+  assert.equal(combo.cuts[0].amount, 200.01);
+  assert.equal(combo.next, 350.01);
+  var old = preview({ earlier: 200 });
+  assert.deepEqual([old.now, old.next], [-600, -50]);
+  assert.equal(old.options[0].next, 0);
+  assert.equal(preview({ free: 0 }).options.length, 0);
+  assert.equal(JSON.stringify(input), original);
+  console.log('Two-cycle planning checks passed');
+})();

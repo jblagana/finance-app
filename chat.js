@@ -2587,6 +2587,9 @@
   // flows (asks, offers, pending loops) tag as rule:flow. Fire-and-forget;
   // logging can never break the answer.
   function handle(raw, ctx) {
+    if (/^(?:show (?:my )?(?:planning )?options|compare (?:my )?options|plan my (?:cash flow|next two cycles)|which (?:bills|debts|payments|plans) (?:can i move|can be moved)|how (?:can|do) i cover (?:my |the |this )?(?:shortfall|gap))[?.!]*$/i.test(String(raw).trim())) {
+      return { html: planningHtml(), __path: 'rule:planning' };
+    }
     var r = handleCore(raw, ctx);
     try {
       if (r) {
@@ -3063,7 +3066,7 @@
         // v75.16: a question goes to the router first; any failure keeps the rules' answer
         // The common shortcut questions have precise local answers.
         var localShortcut = res && !res.llm && /^(how much is free|what[’']s due this week|who owes me|show my plans|top spending)[?]?$/i.test(v);
-        if (localShortcut) return showRes(res);
+        if (localShortcut || (res && res.__path === 'rule:planning')) return showRes(res);
         if (routeWanted(res, ctx)) {
           return window.FinAI.generate(routerPrompt(v, recentHist), { maxNew: 160 }).then(function (txt) {
             var rr = null;
@@ -3104,7 +3107,86 @@
     return '<div class="c-block"><div class="c-t">' + (n ? 'Hey ' + esc(n) : 'Hey') + '</div>' +
       '<div class="ins-line">I’m <b>Fin</b> — your money coach. I read the numbers; I do not judge the ramen 🍜 (Mostly.)</div></div>';
   }
-  // Same local projection as the Home hero. No automatic request or chat write.
+  // Preview only. Amounts are integer centavos. Next.net includes this
+  // cycle's carry, so moving a payment never increases the next closing total.
+  function simulateCycles(input) {
+    var cents = function (n) { return Math.round(Number(n) * 100); };
+    var reserve = cents(input.earlier), now = cents(input.free) - reserve;
+    var next = cents(input.next) - reserve, choices = [];
+    var result = { now: now / 100, next: next / 100, options: [] };
+    function rank(a, b) {
+      return a.moves.length - b.moves.length || a.cuts.length - b.cuts.length ||
+        a.moved - b.moved || a.saved - b.saved;
+    }
+    if (!isFinite(now) || !isFinite(next) || (now >= 0 && next >= 0)) return result;
+    var cuts = input.budgets.filter(function (x) { return cents(x.amount) > 0; })
+      .slice().sort(function (a, b) { return b.amount - a.amount; });
+    function consider(moves) {
+      var moved = moves.reduce(function (v, x) { return v + cents(x.amount); }, 0);
+      // An early paycheck already reserves next cycle's dues.
+      if (moved && (input.early || now >= 0)) return;
+      var need = Math.max(0, -now - moved, -next), saved = 0, changes = [];
+      for (var k = 0; k < cuts.length && saved < need; k++) {
+        var take = Math.min(need - saved, cents(cuts[k].amount));
+        changes.push({ name: cuts[k].name, amount: take / 100 });
+        saved += take;
+      }
+      if (now + moved + saved < 0 || next + saved < 0) return;
+      if (moves.some(function (x) { return now + moved - cents(x.amount) + saved >= 0; })) return;
+      choices.push({ moves: moves, cuts: changes, now: (now + moved + saved) / 100,
+        next: (next + saved) / 100, moved: moved, saved: saved });
+      choices.sort(rank);
+      if (choices.length > 3) choices.pop();
+    }
+    consider([]);
+    var bills = input.bills.filter(function (x) { return x.date > input.today && cents(x.amount) > 0; });
+    if (!input.early && now < 0) bills.forEach(function (x, i) {
+      consider([x]);
+      for (var j = 0; j < i; j++) consider([bills[j], x]);
+    });
+    // Prefer fewer date changes, then fewer budget changes and less cash shifted.
+    result.options = choices;
+    return result;
+  }
+
+  function planningHtml() {
+    var hn = heroNums(), p = hn && hn.p, e = F.effectiveSnap && F.effectiveSnap();
+    var next = p && F.cycleProjection('next', 'with');
+    if (!p || !next || !e || !isFinite(hn.free) || !isFinite(next.net))
+      return line('Set up your balances and plans first so I can compare cycles.');
+    var today = todayISO(), earlier = 0;
+    overduePlans(today).forEach(function (x) { if (x.date < p.start) earlier = r2(earlier + x.amount); });
+    // Only unused discretionary allocations that actually reduce free cash.
+    var budgets = ((e.obligations && e.obligations.budget) || []).filter(function (x) {
+      return /^(fun|entertainment|leisure|dining out|eating out|hobbies|games|gaming|treats|luxuries)$/i.test(String(x.name).trim());
+    }).map(function (x) {
+      return { name: x.name, amount: r2(x.amount - ((e.budget_used || {})[x.name] || 0)) };
+    });
+    var sim = simulateCycles({ today: today, free: hn.free, next: next.net, earlier: earlier,
+      early: !!p.earlySalary, bills: p.planItems || [], budgets: budgets });
+    function totals(a, b) {
+      return line('This cycle <b>' + peso(a) + '</b> · Next <b>' + peso(b) + '</b>');
+    }
+    var html = totals(sim.now, sim.next);
+    if (earlier) html += line('Includes ' + peso(earlier) + ' for older unpaid plans outside this cycle. Check for unlogged payments.');
+    if (next.salaryAdded || p.salaryPending) html += line('Assumes expected pay arrives on time.');
+    if (p.earlySalary) html += line('Next cycle is already reserved, so moving a bill there won’t free cash.');
+    if (sim.now >= 0 && sim.next >= 0) html += line('Both cycles finish above or at zero. No date changes needed.');
+    else if (!sim.options.length) html += line('I couldn’t cover both cycles with unused optional budgets and up to two date changes. Savings stay protected.');
+    else {
+      var cards = sim.options.map(function (o, i) {
+        var steps = o.cuts.map(function (c) { return 'Trim unused ' + esc(c.name) + ' by ' + peso(c.amount); });
+        o.moves.forEach(function (x) {
+          steps.push('If approved without fees, shift ' + esc(x.name) + ' (' + peso(x.amount) + ', ' + dShort(x.date) + ') to ' + dShort(next.start));
+        });
+        return line('<b>' + (i === 0 ? 'First option' : 'Option ' + (i + 1)) + '</b> · ' + steps.join('. ') + '.') + totals(o.now, o.next);
+      });
+      html += cards[0];
+      if (cards.length > 1) html += '<details><summary>Compare ' + (cards.length - 1) + ' more</summary>' + cards.slice(1).join('') + '</details>';
+    }
+    return block('Two-cycle preview', html + line('Projected closing balances. Savings unchanged. Preview only.'), null, 'good');
+  }
+
   function homeNotice() {
     var hn = heroNums(), today = todayISO();
     var late = overduePlans(today);
@@ -3118,16 +3200,15 @@
     var rows = late.map(function (x) {
       return kv(esc(x.name) + ' · ' + dShort(x.date), peso(x.amount));
     }).join('');
-    var tip = short ? 'Check which bills are due first. If a payment date is flexible, confirm the new date before moving it in Plans.'
-      : 'Check for payments you already made before changing any dates in Plans.';
+    var tip = 'Check for payments you already made before changing any dates in Plans.';
     return { key: today + (short ? ':short' : '') + (late.length ? ':late:' + late.length : ''), text: hi + text,
       html: (late.length ? block('Overdue plans', rows, short ? null : tip, 'warn') : '') +
-        (short ? block(amount + ' short this cycle', heroBridge(hn), tip, 'warn') : '') };
+        (short ? block(amount + ' short this cycle', '', null, 'warn') : '') };
   }
   function openChat(notice) {
     function showRows(rows) {
       renderMsgs(rows);
-      if (notice) appendMsg({ id: chatId(), who: 'bot', html: notice.html, replyTopic: 'rule:intentStatus' });
+      if (notice) appendMsg({ id: chatId(), who: 'bot', html: notice.html + planningHtml(), replyTopic: 'rule:planning' });
     }
     setShortcuts(false);
     closeInfoView(); // v68 (Jan add-on): a fresh open starts at the chat, not the info panel
@@ -3179,7 +3260,8 @@
     if (m.who !== 'bot' || (m.actions && m.actions.length)) return;
     var due = 'What’s due this week?', free = 'How much is free?';
     var next = {
-      'rule:intentStatus': [due, 'Who owes me?'],
+      'rule:intentStatus': [due, 'Show options'],
+      'rule:planning': [due, 'Show my plans'],
       'rule:intentDue': [free, 'Show my plans'],
       'rule:intentPayday': [due, free],
       'rule:intentBalance': [free, due],
@@ -3259,6 +3341,7 @@
     parseRoute: parseRoute, routeWanted: routeWanted, routeAnswer: routeAnswer, routerPrompt: routerPrompt, // v75.16
     storyMonth: storyMonth,
     fuzzyNameIn: fuzzyNameIn,
+    simulateCycles: simulateCycles,
     homeNotice: homeNotice,
     open: openChat,
     close: closeChat,

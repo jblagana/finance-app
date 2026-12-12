@@ -197,16 +197,16 @@ def main():
           html.index("app.js") < html.index("chat.js") < html.index("ai.js"))
 
     print("\n== PWA shell (offline app, online coach) ==")
-    check("sw.js cache is v75 (dot releases v75.x per subtask)",
-          "finances-pwa-v75" in sw and "finances-pwa-v74" not in sw)
+    check("sw.js cache is v76 (dot releases v76.x per subtask)",
+          "finances-pwa-v76" in sw and "finances-pwa-v75" not in sw)
     check("sw.js handles SKIP_WAITING", "'SKIP_WAITING'" in sw)
     check("shell cache holds the app scripts + manifest + icons (no model files)",
           "'./app.js'" in sw and "'./chat.js'" in sw and "'./ai.js'" in sw
           and "'./manifest.webmanifest'" in sw and "'./favicon.png'" in sw)
     check("sw.js: non-GET and cross-origin (coach) calls stay network-only",
           "url.origin !== self.location.origin" in sw and "req.method !== 'GET'" in sw)
-    check("footer stamp: brand + shell v75 + live date/time, one source for both footers",
-          "var SHELL_RELEASE = { v: 75" in js and "function shellStamp" in js
+    check("footer stamp: brand + shell v76 + live date/time, one source for both footers",
+          "var SHELL_RELEASE = { v: 76" in js and "function shellStamp" in js
           and "'Fin.AI · shell v'" in js and 'id="setFoot"' in html
           and "byId('setFoot')" in js)
     check("service worker registration wired (page or app.js)",
