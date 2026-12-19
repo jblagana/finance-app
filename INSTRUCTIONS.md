@@ -1,3 +1,7 @@
+## 2026-12-19 - “Merge it and live test”
+
+Release linked Owed retry as v76.04; verify the deployed build and use only synthetic records for live testing.
+
 ## 2026-12-19 - Partial linked Owed delivery
 User report (verbatim):
 > In my finace app owed tab

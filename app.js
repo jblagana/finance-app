@@ -15585,12 +15585,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.03, live: new Date(2026, 11, 12, 18, 29) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.04, live: new Date(2026, 11, 19, 19, 54) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.04': ['Owed → Manage link → Check now retries waiting entries without adding duplicates. The app also checks for missed deliveries while open.'],
     '76.03': ['Coach → + → Debt plan compares highest-rate and smallest-balance payoff schedules using your minimums and monthly budget.'],
     '76.02': ['Coach understands “keep ₱500 free”, “no moves”, “no cuts” and “reset limits”. Review and confirm an option to edit your records. Undo in that chat before leaving.'],
     '76.01': ['Ask Coach to “Show options” for a two-cycle preview. Compare unused optional budgets and conditional payment moves without editing your plans.'],
