@@ -2724,7 +2724,7 @@ def main():
           html.find('id="p_kindWrap"') >= 0 and html.find('id="p_kindWrap"') < html.find('<label for="p_name"') and html.find('id="planForm"') < html.find('id="p_kindWrap"')
           and "'75.46': [" in js)
     check("v75.45 (boss: 'Yes, fix all five' after the two-phone Owed sim): a Ledger edit on an Owed entry's row updates the entry (category / account / share local, date / note proposed to the friend); Confirm keeps your picks and your share; a tie is declined with a reason and a reject lines both versions up; a waiting change is resent after 15 min; deleting the row unlinks it. Smoke PART 98, stress group W",
-          "function owedFollowLedger(tid) {" in js and "function owedUnlinkTxn(tid) {" in js and "function connResendWaiting(p) {" in js
+          "function owedFollowLedger(tid) {" in js and "function owedUnlinkTxn(tid) {" in js and "function connResendWaiting(p, retryNow) {" in js
           and "'You both changed it at once - check their version'" in js and "owedCatOptions((had && had.cat) || 'Unsorted')" in js
           and "PART 98: v75.45" in smoke and "'75.45': [" in js)
     check("v75.70 (boss: 'Owed tab, when adding entry, it sometimes disappear while im still typing' + 'when my friend logs that i pay for them with theirs and mine, mine isnt logged to my ledger'): a redraw keeps a busy card (owedBusyCards); the entry message carries the other share (own) and confirming it files your share",

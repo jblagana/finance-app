@@ -1,3 +1,16 @@
+## 2026-12-19 - “Merge it and live test”
+
+Release linked Owed retry as v76.04; verify the deployed build and use only synthetic records for live testing.
+
+## 2026-12-19 - Partial linked Owed delivery
+User report (verbatim):
+> In my finace app owed tab
+>
+> Some owed entries i filed dont show to the other person. I logged 5, only 2 reached them. Then they log 1, it reached me but still the old ones i logged are in my copy but not theirs. And the 2 that reached them only did when i clicked check now in manage link
+
+Interpretation: Investigate partial delivery, and let existing waiting entries retry without replacing either person's ledger.
+Status: implemented on a branch; focused regression reproduces two of five before the fix and five after. No production data changes.
+
 ## 2026-12-10 - "remove it i dont need it"
 Interpretation: Remove the "Already included in my account balance" checkbox from the salary form.
 Status: complete in v75.92. Removed the checkbox and its Add form handling. Full release gates passed, including the Nov 23 + Dec 10 early salary regression.

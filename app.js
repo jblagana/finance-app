@@ -12722,13 +12722,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // v75.45: a change the relay accepted can still be lost on the way. An entry waiting more than 15 minutes
   // goes again (same version: the friend applies it once, or answers again if they already did).
   var CONN_RESEND_MS = 15 * 60 * 1000;
-  function connResendWaiting(p) {
+  function connResendWaiting(p, retryNow) {
     if (!connLive(p)) return false;
     var now = Date.now(), any = false, queued = {};
     (p.conn.out || []).forEach(function (m) { if (m && m.cid) queued[m.cid] = 1; });
     (p.entries || []).forEach(function (e) {
       if (!e || !e.cid || e.cst !== 'wait' || queued[e.cid]) return;
-      if (e.csent && now - e.csent < CONN_RESEND_MS) return;
+      if (!retryNow && e.csent && now - e.csent < CONN_RESEND_MS) return;
       e.csent = now; any = true;
       connQueue(p, connEntryMsg(e));
     });
@@ -12751,12 +12751,16 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     return Promise.all(jobs);
   }
   // one round: send the queued messages, then read the mailbox
-  function connSync(pid) {
+  function connSync(pid, retryNow) {
     var p = connFind(pid);
     if (!p || !p.conn || !p.conn.relay || p.conn.st === 'ended') return Promise.resolve();
-    if (connSyncing[pid]) return connSyncing[pid];
+    if (connSyncing[pid]) {
+      return retryNow ? connSyncing[pid].then(function () { return connSync(pid, true); }) : connSyncing[pid];
+    }
     var c = p.conn, changed = queuePaymentQRs(p);
     var run = Promise.resolve().then(function () {
+      // Requeue existing waiting revisions before taking the batch, including on a manual check.
+      if (connResendWaiting(p, retryNow)) changed = true;
       var out = (c.out || []).slice();
       var step = Promise.resolve();
       out.forEach(function (m) {
@@ -12784,7 +12788,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         if (ids.length) return connCall(c, { op: 'ack', me: c.side, ids: ids });
       }).then(function () {
         c.err = ''; c.seen = new Date().toISOString();
-        if (connResendWaiting(p)) changed = true;
         if (j && j.more) connSyncSoon(pid);
       });
     }).catch(function (er) {
@@ -12808,7 +12811,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // The box id is derived from the link's secret key (the relay's pair id alone cannot address it); the
   // message is the same sealed text. mid makes the two routes apply it once.
   var CONN_SEEN_LS = 'fin.conn.seen.v1', CONN_SEEN_CAP = 300;
-  var connFsUnsub = {}, connFsOk = false, connPollT = null;
+  var connFsUnsub = {}, connPollT = null;
   var connSeenMem = null; // read once, kept in memory (storage may be unavailable)
   function connSeenRead() {
     if (!connSeenMem) { try { connSeenMem = JSON.parse(localStorage.getItem(CONN_SEEN_LS) || '{}') || {}; } catch (e) { connSeenMem = {}; } }
@@ -12864,7 +12867,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       connFsBox(p0.conn, p0.conn.side).then(function (box) {
         if (connFsUnsub[pid] !== h) return;
         h.off = cloudFb.db.collection('connbox').doc(box).collection('m').onSnapshot(function (snap) {
-          connFsOk = true;
           snap.docChanges().forEach(function (ch) {
             if (ch.type !== 'added') return;
             var doc = ch.doc, p = connFind(pid);
@@ -12875,7 +12877,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
               });
             }, function () {}).then(function () { return doc.ref['delete'](); })['catch'](function () {});
           });
-        }, function () { connFsOk = false; if (connFsUnsub[pid] === h) delete connFsUnsub[pid]; });
+        }, function () { if (connFsUnsub[pid] === h) delete connFsUnsub[pid]; });
       })['catch'](function () { if (connFsUnsub[pid] === h) delete connFsUnsub[pid]; });
     });
   }
@@ -12888,10 +12890,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (!cloudFb.auth.currentUser) return cloudFb.auth.signInAnonymously()['catch'](function () {});
       connFsWatch();
     })['catch'](function () {});
-    // no live route (Anonymous sign-in off, offline): the relay is read every 45 s while the app is on screen
+    // Poll the relay even with live listeners: a healthy snapshot does not confirm delivery.
     if (!connPollT) connPollT = setInterval(function () {
-      if (document.visibilityState === 'visible' && !connFsOk && connAnyLive()) connSyncAll(true);
-    }, 45000);
+      if (document.visibilityState === 'visible' && connAnyLive()) return connSyncAll(true);
+    }, 60000);
   }
   // a message from the friend (already opened)
   function connApply(p, m) {
@@ -13598,7 +13600,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (t.hasAttribute('data-cn-sync')) {
         if (!p) return;
         t.disabled = true; t.textContent = 'Checking…';
-        connSync(p.id).then(function () { connOpenSheet(p.id); });
+        connSync(p.id, true).then(function () { connOpenSheet(p.id); });
         return;
       }
       if (t.hasAttribute('data-cn-join')) {
@@ -15583,12 +15585,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.03, live: new Date(2026, 11, 12, 18, 29) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.04, live: new Date(2026, 11, 19, 19, 54) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.04': ['Owed → Manage link → Check now retries waiting entries without adding duplicates. The app also checks for missed deliveries while open.'],
     '76.03': ['Coach → + → Debt plan compares highest-rate and smallest-balance payoff schedules using your minimums and monthly budget.'],
     '76.02': ['Coach understands “keep ₱500 free”, “no moves”, “no cuts” and “reset limits”. Review and confirm an option to edit your records. Undo in that chat before leaving.'],
     '76.01': ['Ask Coach to “Show options” for a two-cycle preview. Compare unused optional budgets and conditional payment moves without editing your plans.'],
