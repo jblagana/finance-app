@@ -7491,12 +7491,13 @@
   function renderCoach() {
     var el = byId('coach'); if (!el) return;
     var d = insightsData();
-    if (!d) { el.style.display = 'none'; return; }
+    if (!d) { el.style.display = 'none'; renderHomeDues(null, []); return; }
     el.style.display = '';
     var name = coachName(d.s);
     var hi = name ? 'Hey ' + name + ' — ' : 'Heads up — ';
     var info = coachRows(d);
     var rows = info.rows;
+    renderHomeDues(d, rows);
     // v72.45: the chips key off the REMAINING (info.prepayActive =
     // d.prepayAmt > 0), not "no payment yet" — a partial prepay keeps its
     // per-card buttons, each showing the live amount still owed on that card.
@@ -7639,6 +7640,7 @@
       // coachGroupOpen.
       function rowHTML(rw) {
         var nextCls = rw.nextCycle ? ' next' : '';
+        var dueTarget = homeDueRow(rw) ? ' data-home-due' : '';
         var badge = rw.nextCycle ? ' <span class="cyc-badge">next cycle</span>' : '';
         // v68 item 5: the recurring row carries a one-tap "make it a plan"
         // (v73.1: the repeat rides the payload — the detector's cadence)
@@ -7660,7 +7662,7 @@
         // wear the dimmed .next class + the "next cycle" badge in the tag.
         if (rw.act === 'prepay' || rw.act === 'salary') {
           return '<div class="dig' + nextCls + ' ' + rw.cls + '" data-digto="money">' +
-            '<span class="dg-l"><span class="dg-tag">' + esc(rw.label != null ? rw.label : rw.tag) + badge + '</span>' + esc(rw.text) + '</span>' + // v74.22: label (the card) when set
+            '<span class="dg-l"' + dueTarget + '><span class="dg-tag">' + esc(rw.label != null ? rw.label : rw.tag) + badge + '</span>' + esc(rw.text) + '</span>' + // v74.22: label (the card) when set
             '<span class="dg-r"><button type="button" class="rowchip ' + rw.cls + '" data-' + rw.act + '="' + chipAttr(rw) + '" aria-label="' + esc(rw.tag) + '">' + esc(rw.r) + '</button></span></div>';
         }
         // v73.18: the Plan-due row's amount is its OWN chip — tapping it
@@ -7677,7 +7679,7 @@
           // Both are real <button>s inside the .dg-r span (a <button> inside
           // a <button> is invalid HTML5 — the row stays a DIV, v73.18 rule).
           return '<div class="dig' + nextCls + ' ' + rw.cls + '" data-digto="money">' +
-            '<span class="dg-l"><span class="dg-tag">' + esc(rw.tag) + badge + '</span>' + esc(rw.text) + '</span>' +
+            '<span class="dg-l"' + dueTarget + '><span class="dg-tag">' + esc(rw.tag) + badge + '</span>' + esc(rw.text) + '</span>' +
             '<span class="dg-r">' +
               '<button type="button" class="rowchip ' + rw.cls + ' plchip-inline" data-payplan="' + esc(rw.payload.planId) + '|' + rw.payload.date + '|' + esc(rw.payload.name) + '|' + rw.payload.amount + '" aria-label="Log this payment">' + esc(rw.r) + '</button>' +
               '<button type="button" class="rowchip skipchip" data-skipplan="' + esc(rw.payload.planId) + '|' + rw.payload.date + '" aria-label="Skip this occurrence" title="Skip this occurrence (one-off — the next one still comes)">Skip</button>' +
@@ -7891,34 +7893,29 @@
       idbPut(STORE_META, { key: 'coachMem', value: newMem }).catch(function () {});
     }
   }
-  // Home uses the same unpaid plan occurrences and open card bills as Coach.
-  // Prepay suggestions are optional, not bills, and never count here.
-  function homeDueSummary(d) {
-    var items = d ? coachRows(d).rows.filter(function (row) {
-      return (row.kind === 'plan' || row.kind === 'cardpay') && !row.nextCycle &&
-        Number(row.amt) > 0 && row.payload && /^\d{4}-\d{2}-\d{2}$/.test(row.payload.date);
-    }).map(function (row) {
+  // The hero alert counts the existing actionable Coach rows. Optional
+  // prepays and deferred next-cycle rows are not part of that count.
+  function homeDueRow(row) {
+    return (row.kind === 'plan' || row.kind === 'cardpay') && !row.nextCycle &&
+      Number(row.amt) > 0 && row.payload && /^\d{4}-\d{2}-\d{2}$/.test(row.payload.date);
+  }
+  function homeDueSummary(d, rows) {
+    var items = d ? rows.filter(homeDueRow).map(function (row) {
       return { name: row.payload.name || row.payload.card || 'Payment', date: row.payload.date,
-        amount: Number(row.amt), days: diffDays(d.today, row.payload.date) };
+        kind: row.kind, amount: Number(row.amt), days: diffDays(d.today, row.payload.date) };
     }) : [];
     items.sort(function (a, b) { return a.date.localeCompare(b.date); });
     return { items: items, total: r2(items.reduce(function (sum, item) { return sum + item.amount; }, 0)),
       overdue: items.filter(function (item) { return item.days < 0; }).length };
   }
-  function renderHomeDues(d) {
-    var btn = byId('heroDues'), details = byId('insDues'), rows = byId('insDuesRows'), label = byId('insDuesLabel');
-    if (!btn || !details || !rows || !label) return;
-    var m = homeDueSummary(d), n = m.items.length, total = money(m.total);
-    btn.hidden = details.hidden = !n;
-    if (!n) {
-      details.open = false;
-      btn.setAttribute('aria-expanded', 'false');
-      rows.innerHTML = '';
-      return;
-    }
+  function renderHomeDues(d, rows) {
+    var btn = byId('heroDues');
+    if (!btn) return;
+    var m = homeDueSummary(d, rows), n = m.items.length, total = money(m.total);
+    btn.hidden = !n;
+    if (!n) { btn.onclick = null; return; }
     function when(item) {
-      return item.days < 0 ? 'Overdue · ' + dayMonth(item.date) :
-        item.days === 0 ? 'Today' : item.days === 1 ? 'Tomorrow' : dayMonth(item.date);
+      return item.days === 0 ? 'Today' : item.days === 1 ? 'Tomorrow' : dayMonth(item.date);
     }
     var head = n + (m.overdue ? (n === 1 ? ' due' : ' dues') :
       (n === 1 ? ' upcoming due' : ' upcoming dues'));
@@ -7928,22 +7925,23 @@
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>' +
       '<span class="hdue-copy"><b>' + head + '</b><small>' + esc(sub) + '</small></span>' +
       '<span class="hdue-total"><b>' + esc(total) + '</b><small>View dues ▾</small></span>';
-    label.textContent = (m.overdue ? 'Upcoming & overdue dues' : 'Upcoming dues') + ' · ' + total;
-    rows.innerHTML = m.items.map(function (item) {
-      return '<li><span><b>' + esc(item.name) + '</b><small' + (item.days < 0 ? ' class="late"' : '') +
-        '>' + esc(when(item)) + '</small></span><b>' + esc(money(item.amount)) + '</b></li>';
-    }).join('');
-    function syncExpanded() { btn.setAttribute('aria-expanded', details.open ? 'true' : 'false'); }
-    syncExpanded();
-    details.ontoggle = syncExpanded;
     btn.onclick = function () {
-      details.open = true;
-      syncExpanded();
+      var plans = m.items.filter(function (item) { return item.kind === 'plan'; }).length;
+      if (plans) coachGroupOpen.plans = true;
+      if (plans > 4) state.coachPlansMore = true;
+      if (m.items.length > plans) coachGroupOpen.cards = true;
+      renderCoach();
+      var body = byId('digBody');
+      var marker = body && body.querySelector('[data-home-due]');
+      var target = marker && marker.closest('.dig');
+      if (!target) return;
+      target.setAttribute('tabindex', '-1');
+      target.classList.add('home-due-focused');
       var top = byId('topbar');
-      details.style.scrollMarginTop = ((top ? top.getBoundingClientRect().height : 0) + 12) + 'px';
-      details.focus({ preventScroll: true });
+      target.style.scrollMarginTop = ((top ? top.getBoundingClientRect().height : 0) + 12) + 'px';
+      target.focus({ preventScroll: true });
       var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      details.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
+      target.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
     };
   }
   function renderInsights() {
@@ -7953,7 +7951,6 @@
     var d = insightsData();
     var he = byId('homeEmpty');
     if (he) he.style.display = d ? 'none' : '';
-    renderHomeDues(d);
     if (!d) { wrap.style.display = 'none'; return; }
     // v73.94: the card title names the window the strip measures.
     // v73.98: when the salary landed early, the window is the EARLY window
@@ -15641,12 +15638,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.05, live: new Date(2026, 11, 21, 1, 16) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.06, live: new Date(2026, 11, 21, 1, 22) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.06': ['Tapping the Free Cash dues alert opens the matching payment rows in Coach instead of Insights.'],
     '76.05': ['Home shows upcoming and overdue dues inside Free Cash. Tap to jump to the matching list in Insights.'],
     '76.04': ['Owed → Manage link → Check now retries waiting entries without adding duplicates. The app also checks for missed deliveries while open.'],
     '76.03': ['Coach → + → Debt plan compares highest-rate and smallest-balance payoff schedules using your minimums and monthly budget.'],

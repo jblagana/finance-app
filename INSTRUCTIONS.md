@@ -1,3 +1,10 @@
+## 2026-12-21 - Hero dues should open Coach
+
+> Not in the insights tab,
+> But the corresponding rows on coach tab
+
+Interpretation: Keep option A in the Home hero, remove duplicate Insights dues, and jump to the original actionable Coach rows.
+
 ## 2026-12-21 - "Ship A"
 
 Interpretation: Place the upcoming-dues alert inside the Home hero. Tap to open and focus the matching Insights rows, using the app's existing due amounts and dates. No changes to financial records.
