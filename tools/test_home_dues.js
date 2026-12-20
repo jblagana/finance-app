@@ -5,13 +5,18 @@ const path = require('node:path');
 const vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-const start = src.indexOf('  function homeDueSummary(');
+const start = src.indexOf('  function homeDueRow(');
 const end = src.indexOf('  function renderInsights(', start);
 assert(start >= 0 && end > start, 'Home needs the dues alert and Insights destination');
-assert.match(html, /id="heroDues"[^>]+aria-controls="insDues"/);
-assert.match(html, /<details id="insDues"[^>]+tabindex="-1"/);
-const elem = () => ({hidden:true, classList:{toggle(){}}, setAttribute(k,v){this[k]=v;}, focus(){this.focused=true;}, scrollIntoView(o){this.scroll=o;}, getBoundingClientRect(){return {height:104};}, style:{}});
-const nodes = Object.fromEntries(['heroDues','insDues','insDuesRows','insDuesLabel','topbar'].map(k=>[k,elem()]));
+assert.match(html, /id="heroDues"[^>]+aria-controls="digBody"/);
+assert.doesNotMatch(html, /id="insDues"/, 'Do not duplicate the Coach list in Insights');
+assert.ok(src.includes("target.setAttribute('tabindex', '-1')"));
+assert.match(src, /renderHomeDues\(d, rows\)/, 'Use the same set of rows that Coach renders');
+const elem = () => ({hidden:true, classList:{toggle(){},add(){}}, setAttribute(k,v){this[k]=v;}, focus(){this.focused=true;}, scrollIntoView(o){this.scroll=o;}, getBoundingClientRect(){return {height:104};}, style:{}});
+const nodes = Object.fromEntries(['heroDues','digBody','topbar'].map(k=>[k,elem()]));
+const dueTarget=elem();
+let renders=0, selected=false;
+nodes.digBody.querySelector=s=>{selected=s==='[data-home-due]';return selected ? {closest:s=>s==='.dig' ? dueTarget : null} : null;};
 const row = (kind,date,name,amt,key='name') => ({kind,amt,payload:{date,[key]:name}});
 const today='2026-12-21';
 const rows = [
@@ -23,39 +28,45 @@ const rows = [
   {...row('plan','2027-01-20','Next cycle',900),nextCycle:true},
 ];
 const ctx=vm.createContext({
-  byId:id=>nodes[id], coachRows:d=>({rows:d.rows}),r2:n=>Math.round(n*100)/100,
+  byId:id=>nodes[id], coachGroupOpen:{}, state:{coachPlansMore:false}, renderCoach:()=>{renders++;},r2:n=>Math.round(n*100)/100,
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),
   diffDays:(a,b)=>(Date.parse(b)-Date.parse(a))/86400000, dayMonth:s=>s, money:n=>'PHP '+n,
   window:{matchMedia:()=>({matches:false})}
 });
 vm.runInContext(src.slice(start,end),ctx);
 const d={today,rows};
-let m=ctx.homeDueSummary(d);
+let m=ctx.homeDueSummary(d, rows);
 assert.equal(m.total,2200);
 assert.equal(m.overdue,1);
 assert.equal(m.items.map(x=>x.name).join('|'),'Rent <late>|Card|Internet & TV');
-assert.equal(ctx.homeDueSummary(null).items.length,0);
-ctx.renderHomeDues(d);
+assert.equal(ctx.homeDueSummary(null, []).items.length,0);
+ctx.renderHomeDues(d, rows);
 assert.equal(nodes.heroDues.hidden,false);
 assert.match(nodes.heroDues.innerHTML,/3 dues/);
 assert.match(nodes.heroDues.innerHTML,/1 overdue/);
-assert.match(nodes.insDuesRows.innerHTML,/Rent &lt;late&gt;/);
-assert.match(nodes.insDuesRows.innerHTML,/Internet &amp; TV/);
+assert.equal(ctx.coachGroupOpen.plans,undefined);
+assert.equal(ctx.coachGroupOpen.cards,undefined);
 nodes.heroDues.onclick();
-assert.equal(nodes.insDues.open,true);
-assert.equal(nodes.heroDues['aria-expanded'],'true');
-assert.equal(nodes.insDues.style.scrollMarginTop,'116px');
-assert.equal(nodes.insDues.focused,true);
-assert.equal(nodes.insDues.scroll.behavior,'smooth');
+assert.equal(renders,1);
+assert.equal(ctx.coachGroupOpen.plans,true);
+assert.equal(ctx.coachGroupOpen.cards,true);
+assert.equal(selected,true);
+assert.equal(dueTarget.style.scrollMarginTop,'116px');
+assert.equal(dueTarget.focused,true);
+assert.equal(dueTarget.tabindex,'-1');
+assert.equal(dueTarget.scroll.behavior,'smooth');
+const many=Array.from({length:6},(_,i)=>row('plan','2026-12-22','Plan '+i,100));
+ctx.coachGroupOpen.cards=false;
+ctx.renderHomeDues(d,many);
 ctx.window.matchMedia=()=>({matches:true});
 nodes.heroDues.onclick();
-assert.equal(nodes.insDues.scroll.behavior,'instant');
-ctx.renderHomeDues({today,rows:[rows[0]]});
+assert.equal(dueTarget.scroll.behavior,'instant');
+assert.equal(ctx.coachGroupOpen.cards,false);
+assert.equal(ctx.state.coachPlansMore,true);
+ctx.renderHomeDues(d,[rows[0]]);
 assert.match(nodes.heroDues.innerHTML,/1 upcoming due/);
 assert.match(nodes.heroDues.innerHTML,/Tomorrow/);
-ctx.renderHomeDues({today,rows:[]});
+ctx.renderHomeDues(d,[]);
 assert.equal(nodes.heroDues.hidden,true);
-assert.equal(nodes.insDues.hidden,true);
-assert.equal(nodes.insDues.open,false);
-assert.equal(nodes.insDuesRows.innerHTML,'');
-console.log('Home dues regression passed');
+assert.equal(nodes.heroDues.onclick,null);
+console.log('Home dues → Coach regression passed');
