@@ -7640,7 +7640,7 @@
       // coachGroupOpen.
       function rowHTML(rw) {
         var nextCls = rw.nextCycle ? ' next' : '';
-        var dueTarget = homeDueRow(rw) ? ' data-home-due' : '';
+        var dueTarget = homeDueRow(rw, d.today) ? ' data-home-due' : '';
         var badge = rw.nextCycle ? ' <span class="cyc-badge">next cycle</span>' : '';
         // v68 item 5: the recurring row carries a one-tap "make it a plan"
         // (v73.1: the repeat rides the payload — the detector's cadence)
@@ -7895,12 +7895,13 @@
   }
   // The hero alert counts the existing actionable Coach rows. Optional
   // prepays and deferred next-cycle rows are not part of that count.
-  function homeDueRow(row) {
+  function homeDueRow(row, today) {
     return (row.kind === 'plan' || row.kind === 'cardpay') && !row.nextCycle &&
-      Number(row.amt) > 0 && row.payload && /^\d{4}-\d{2}-\d{2}$/.test(row.payload.date);
+      Number(row.amt) > 0 && row.payload && /^\d{4}-\d{2}-\d{2}$/.test(row.payload.date) &&
+      diffDays(today, row.payload.date) <= 3;
   }
   function homeDueSummary(d, rows) {
-    var items = d ? rows.filter(homeDueRow).map(function (row) {
+    var items = d ? rows.filter(function (row) { return homeDueRow(row, d.today); }).map(function (row) {
       return { name: row.payload.name || row.payload.card || 'Payment', date: row.payload.date,
         kind: row.kind, amount: Number(row.amt), days: diffDays(d.today, row.payload.date) };
     }) : [];
@@ -15638,12 +15639,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.06, live: new Date(2026, 11, 21, 1, 22) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.07, live: new Date(2026, 11, 21, 1, 32) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.07': ['The Home dues alert only counts payments due within three days or already overdue. Coach still shows the full list.'],
     '76.06': ['Tapping the Free Cash dues alert opens the matching payment rows in Coach instead of Insights.'],
     '76.05': ['Home shows upcoming and overdue dues inside Free Cash. Tap to jump to the matching list in Insights.'],
     '76.04': ['Owed → Manage link → Check now retries waiting entries without adding duplicates. The app also checks for missed deliveries while open.'],
