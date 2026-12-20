@@ -7891,6 +7891,61 @@
       idbPut(STORE_META, { key: 'coachMem', value: newMem }).catch(function () {});
     }
   }
+  // Home uses the same unpaid plan occurrences and open card bills as Coach.
+  // Prepay suggestions are optional, not bills, and never count here.
+  function homeDueSummary(d) {
+    var items = d ? coachRows(d).rows.filter(function (row) {
+      return (row.kind === 'plan' || row.kind === 'cardpay') && !row.nextCycle &&
+        Number(row.amt) > 0 && row.payload && /^\d{4}-\d{2}-\d{2}$/.test(row.payload.date);
+    }).map(function (row) {
+      return { name: row.payload.name || row.payload.card || 'Payment', date: row.payload.date,
+        amount: Number(row.amt), days: diffDays(d.today, row.payload.date) };
+    }) : [];
+    items.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    return { items: items, total: r2(items.reduce(function (sum, item) { return sum + item.amount; }, 0)),
+      overdue: items.filter(function (item) { return item.days < 0; }).length };
+  }
+  function renderHomeDues(d) {
+    var btn = byId('heroDues'), details = byId('insDues'), rows = byId('insDuesRows'), label = byId('insDuesLabel');
+    if (!btn || !details || !rows || !label) return;
+    var m = homeDueSummary(d), n = m.items.length, total = money(m.total);
+    btn.hidden = details.hidden = !n;
+    if (!n) {
+      details.open = false;
+      btn.setAttribute('aria-expanded', 'false');
+      rows.innerHTML = '';
+      return;
+    }
+    function when(item) {
+      return item.days < 0 ? 'Overdue · ' + dayMonth(item.date) :
+        item.days === 0 ? 'Today' : item.days === 1 ? 'Tomorrow' : dayMonth(item.date);
+    }
+    var head = n + (m.overdue ? (n === 1 ? ' due' : ' dues') :
+      (n === 1 ? ' upcoming due' : ' upcoming dues'));
+    var next = m.items[m.overdue];
+    var sub = m.overdue ? m.overdue + ' overdue' : 'Next: ' + next.name + ' · ' + when(next);
+    btn.classList.toggle('late', m.overdue > 0);
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>' +
+      '<span class="hdue-copy"><b>' + head + '</b><small>' + esc(sub) + '</small></span>' +
+      '<span class="hdue-total"><b>' + esc(total) + '</b><small>View dues ▾</small></span>';
+    label.textContent = (m.overdue ? 'Upcoming & overdue dues' : 'Upcoming dues') + ' · ' + total;
+    rows.innerHTML = m.items.map(function (item) {
+      return '<li><span><b>' + esc(item.name) + '</b><small' + (item.days < 0 ? ' class="late"' : '') +
+        '>' + esc(when(item)) + '</small></span><b>' + esc(money(item.amount)) + '</b></li>';
+    }).join('');
+    function syncExpanded() { btn.setAttribute('aria-expanded', details.open ? 'true' : 'false'); }
+    syncExpanded();
+    details.ontoggle = syncExpanded;
+    btn.onclick = function () {
+      details.open = true;
+      syncExpanded();
+      var top = byId('topbar');
+      details.style.scrollMarginTop = ((top ? top.getBoundingClientRect().height : 0) + 12) + 'px';
+      details.focus({ preventScroll: true });
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      details.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
+    };
+  }
   function renderInsights() {
     renderStart(); // v75.53: the Get started card follows every change that could tick a step
     var wrap = byId('insights'), body = byId('insBody');
@@ -7898,6 +7953,7 @@
     var d = insightsData();
     var he = byId('homeEmpty');
     if (he) he.style.display = d ? 'none' : '';
+    renderHomeDues(d);
     if (!d) { wrap.style.display = 'none'; return; }
     // v73.94: the card title names the window the strip measures.
     // v73.98: when the salary landed early, the window is the EARLY window
@@ -15585,12 +15641,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.04, live: new Date(2026, 11, 19, 19, 54) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.05, live: new Date(2026, 11, 21, 1, 16) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.05': ['Home shows upcoming and overdue dues inside Free Cash. Tap to jump to the matching list in Insights.'],
     '76.04': ['Owed → Manage link → Check now retries waiting entries without adding duplicates. The app also checks for missed deliveries while open.'],
     '76.03': ['Coach → + → Debt plan compares highest-rate and smallest-balance payoff schedules using your minimums and monthly budget.'],
     '76.02': ['Coach understands “keep ₱500 free”, “no moves”, “no cuts” and “reset limits”. Review and confirm an option to edit your records. Undo in that chat before leaving.'],

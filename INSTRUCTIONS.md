@@ -1,3 +1,9 @@
+## 2026-12-21 - "Ship A"
+
+Interpretation: Place the upcoming-dues alert inside the Home hero. Tap to open and focus the matching Insights rows, using the app's existing due amounts and dates. No changes to financial records.
+
+Release: v76.05, with checks for unpaid totals, auto-opening the Insights list, and accessible scroll behavior.
+
 ## 2026-12-19 - “Merge it and live test”
 
 Release linked Owed retry as v76.04; verify the deployed build and use only synthetic records for live testing.
