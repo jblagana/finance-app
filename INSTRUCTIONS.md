@@ -1,3 +1,9 @@
+## 2026-12-21 - Three-day hero dues window
+
+> Only show in hero card if in 3 days or less
+
+Interpretation: Count unpaid dues up to three calendar days away or already overdue in the Home alert. Preserve the full Coach list and the shortcut to matching rows.
+
 ## 2026-12-21 - Hero dues should open Coach
 
 > Not in the insights tab,

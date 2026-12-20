@@ -23,6 +23,9 @@ const rows = [
   row('plan','2026-12-22','Internet & TV',1299),
   row('cardpay',today,'Card',400,'card'),
   row('plan','2026-12-20','Rent <late>',501),
+  row('plan','2026-12-24','Day 3',100),
+  row('cardpay','2026-12-25','Day 4',999,'card'),
+  row('plan','2026-12-28','Later plan',999),
   row('plan','2026-12-24','Already paid',0),
   row('prepay',today,'Optional prepay',900),
   {...row('plan','2027-01-20','Next cycle',900),nextCycle:true},
@@ -36,13 +39,13 @@ const ctx=vm.createContext({
 vm.runInContext(src.slice(start,end),ctx);
 const d={today,rows};
 let m=ctx.homeDueSummary(d, rows);
-assert.equal(m.total,2200);
+assert.equal(m.total,2300);
 assert.equal(m.overdue,1);
-assert.equal(m.items.map(x=>x.name).join('|'),'Rent <late>|Card|Internet & TV');
+assert.equal(m.items.map(x=>x.name).join('|'),'Rent <late>|Card|Internet & TV|Day 3');
 assert.equal(ctx.homeDueSummary(null, []).items.length,0);
 ctx.renderHomeDues(d, rows);
 assert.equal(nodes.heroDues.hidden,false);
-assert.match(nodes.heroDues.innerHTML,/3 dues/);
+assert.match(nodes.heroDues.innerHTML,/4 dues/);
 assert.match(nodes.heroDues.innerHTML,/1 overdue/);
 assert.equal(ctx.coachGroupOpen.plans,undefined);
 assert.equal(ctx.coachGroupOpen.cards,undefined);
@@ -66,7 +69,7 @@ assert.equal(ctx.state.coachPlansMore,true);
 ctx.renderHomeDues(d,[rows[0]]);
 assert.match(nodes.heroDues.innerHTML,/1 upcoming due/);
 assert.match(nodes.heroDues.innerHTML,/Tomorrow/);
-ctx.renderHomeDues(d,[]);
-assert.equal(nodes.heroDues.hidden,true);
+ctx.renderHomeDues(d,[rows[4],rows[5]]);
+assert.equal(nodes.heroDues.hidden,true, "Only due dates outside the window must hide the hero alert");
 assert.equal(nodes.heroDues.onclick,null);
 console.log('Home dues → Coach regression passed');
