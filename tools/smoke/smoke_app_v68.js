@@ -5096,6 +5096,27 @@ waitReady().then(async function (F) {
         st.cycleMode = salaryCycleMode;
         put121(S121);
       }
+      // ============ PART 123: negative pot balance after skipping a top-up ============
+      console.log('\n== PART 123: negative savings pot ==');
+      var old123 = grab121(), pot123 = {id:'pot123',name:'Debt pot',kind:'goal',repeat:'monthly',date:F.todayISO(),amount:5000,goal:44000,potAdds:{extra:10000},overrides:{}};
+      pot123.overrides[pot123.date] = {skip:true};
+      try {
+        st.plans = [pot123];
+        st.owed = {people:[{id:'p123a',name:'Friend A',entries:[{id:'a123',d:F.todayISO(),dir:'ipf',amt:5000,pot:{id:'pot123',amt:5000}}]},
+          {id:'p123b',name:'Friend B',entries:[{id:'b123',d:F.todayISO(),dir:'ipf',amt:5000,pot:{id:'pot123',amt:5000}}]},
+          {id:'p123c',name:'Friend C',entries:[{id:'c123',d:F.todayISO(),dir:'ipf',amt:2000,pot:{id:'pot123',amt:2000}}]}]};
+        var b123=F.savingData();
+        ok(b123.items[0].balance===-2000 && b123.items[0].held===0 && b123.total===0, 'shortfall is exposed but does not create free money');
+        F.openPlanDetail('pot123');
+        var h123=String(byIdStub('pdBody').innerHTML);
+        ok(h123.includes('Pot balance · shortfall') && h123.includes('₱-2,000.00') && h123.includes('first cover the'), 'pot detail displays negative balance and explanation');
+        F.setCmView('sav'); F.renderPlans();
+        ok(String(byIdStub('plans').innerHTML).includes('shortfall'), 'Saving for list displays the shortfall');
+        st.owed.people[0].entries.push({id:'d123',d:F.todayISO(),dir:'tmb',amt:3000,pot:{id:'pot123',amt:3000}});
+        var a123=F.savingData();
+        F.renderPlanDetail();
+        ok(a123.items[0].balance===1000 && a123.total===1000 && String(byIdStub('pdBody').innerHTML).includes('₱1,000.00'), 'full 3k return leaves 1k held, no negative reserve');
+      } finally { put121(old123); F.setPlanOpen('pot123',false); F.setCmView('cyc'); }
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
