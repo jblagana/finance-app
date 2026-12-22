@@ -6091,8 +6091,9 @@
       });
       var full = goal > 0 && bal >= goal - 0.005;
       if (full) next = null;
+      // Keep the signed balance visible; only positive reserves reduce free cash.
       var heldP = bal > 0 ? bal : 0;
-      out.items.push({ p: p, type: 'pot', added: r2(adds), used: r2(uses), held: heldP, goal: goal, full: full, pending: [], auto: auto, next: next, cut: cut });
+      out.items.push({ p: p, type: 'pot', added: r2(adds), used: r2(uses), balance: bal, held: heldP, goal: goal, full: full, pending: [], auto: auto, next: next, cut: cut });
       out.total += heldP;
     });
     out.total = r2(out.total);
@@ -10109,7 +10110,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var leftN = p.count ? planLeftCount(p) : 0; // v75.06: one rule for 'left' (overdue unpaid counts, skipped / paid don't)
     var subR = cmPer(p) + (p.count ? ' · ' + leftN + ' of ' + p.count + ' left' : '') + (skipTotal ? ' · ' + skipTotal + ' skipped' : '');
     var stR, stcR;
-    if (p.kind === 'goal') { var itR = null; savingData().items.forEach(function (x) { if (String(x.p.id) === String(p.id)) itR = x; }); stR = money(itR ? itR.held : 0).replace('PHP ', '₱') + ' in pot'; stcR = 'info'; }
+    if (p.kind === 'goal') { var itR = null; savingData().items.forEach(function (x) { if (String(x.p.id) === String(p.id)) itR = x; }); stR = money(itR ? (itR.type === 'pot' ? itR.balance : itR.held) : 0).replace('PHP ', '₱') + (itR && itR.balance < 0 ? ' shortfall' : ' in pot'); stcR = itR && itR.balance < 0 ? 'late' : 'info'; }
     else if (overdueN) { stR = overdueN + ' overdue'; stcR = 'late'; }
     else if (shown.some(function (x) { return !planPaidFull(p, x.d, x.ro); })) { stR = 'next ' + dayMonth(shown.filter(function (x) { return !planPaidFull(p, x.d, x.ro); })[0].d); stcR = 'mut'; } // v75.06: a date paid ahead is not 'next'
     else { stR = paidCount ? 'all paid' : 'nothing left'; stcR = paidCount ? 'ok' : 'mut'; }
@@ -10343,7 +10344,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         var per = { daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly';
         var sub = money(Number(planCurrent(p).amount) || 0).replace('PHP ', '₱') + ' ' + per + (it.goal ? ' · goal ' + money(it.goal).replace('PHP ', '₱') : ''); // v75.06: the top-up it is now
         html += '<div class="cmpot">' + cmRow({ cls: 'cmsv', attr: ' data-cmplan="' + esc(p.id) + '"', tile: 't-b', tileTxt: cmInitial(p.name), name: esc(p.name || 'Pot'), rec: true,
-          sub: sub, amt: cmAmt(it.held), goal: true, st: it.full ? 'full' : 'in the pot', stCls: it.full ? 'ok' : 'mut' });
+          sub: sub, amt: cmAmt(it.balance), goal: it.balance >= 0, st: it.balance < 0 ? 'shortfall' : it.full ? 'full' : 'in the pot', stCls: it.balance < 0 ? 'late' : it.full ? 'ok' : 'mut' });
         if (it.goal > 0) html += '<div class="cmpbar"><i style="width:' + Math.min(100, Math.round(it.held / it.goal * 100)) + '%"></i></div>';
         // v74.87: no ask — the top-ups go in by themselves; the line says what went in this cycle / what comes next
         var aheadQ = (it.auto || []).filter(function (q) { return q.ahead; })[0];
@@ -10438,19 +10439,19 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (isGoalPlan(p) && p.repeat) {
       // a pot
       var it = null; savingData().items.forEach(function (x) { if (String(x.p.id) === String(p.id)) it = x; });
-      it = it || { held: 0, goal: 0, pending: [], added: 0, used: 0 };
+      it = it || { balance: 0, held: 0, goal: 0, pending: [], added: 0, used: 0 };
       var per = { daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly';
       var potNow = Number(planCurrent(p).amount) || 0; // v75.06: the top-up it is now (an Edit plan shows at once)
       h += pdHead(p, 'Saving for · ' + pesoShort(potNow) + ' ' + cmPer(p) + (p.category ? ' · ' + esc(p.category) : ''), 't-b');
       var side = it.goal > 0 ? 'of ' + amtOf(it.goal) + ' goal' : 'no goal';
       var est = '';
       if (it.goal > 0 && !it.full && p.repeat === 'monthly' && potNow > 0) {
-        var mo = Math.ceil((it.goal - it.held) / potNow), dd = new Date(); dd.setMonth(dd.getMonth() + mo);
+        var mo = Math.ceil((it.goal - it.balance) / potNow), dd = new Date(); dd.setMonth(dd.getMonth() + mo);
         est = ' Full by about ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getMonth()] + ' ' + dd.getFullYear() + ' at ' + amtOf(potNow) + ' a month.';
       }
-      h += '<div class="pdnext"><div class="k">In the pot</div><div class="v"><b>' + amtOf(it.held) + '</b><span class="goalv">' + side + '</span></div>' +
+      h += '<div class="pdnext"><div class="k">' + (it.balance < 0 ? 'Pot balance · shortfall' : 'In the pot') + '</div><div class="v"><b' + (it.balance < 0 ? ' style="color:var(--bad)"' : '') + '>' + amtOf(it.balance) + '</b><span class="goalv">' + side + '</span></div>' +
         (it.goal > 0 ? '<div class="cmpbar wide"><i style="width:' + Math.min(100, Math.round(it.held / it.goal * 100)) + '%"></i></div>' : '') +
-        '<div class="pdnote">Held back from your free cash.' + est + '</div>' +
+        '<div class="pdnote">' + (it.balance < 0 ? 'No cash held. Repayments and top-ups first cover the ' + amtOf(-it.balance) + ' shortfall.' : 'Held back from your free cash.') + est + '</div>' +
         '<div class="pdacts"><button type="button" class="act pdgo b" data-potuse="' + esc(p.id) + '">Pay from pot</button><button type="button" class="act ghost" data-potextra="' + esc(p.id) + '">Add extra</button></div></div>';
       if (it.next) h += '<div class="pdnote">Next top-up: ' + amtOf(it.next.amount) + ' on ' + dayMonth(it.next.date) + ' — set aside automatically when its cycle starts.</div>'; // v74.87
       var hist = [];
@@ -11645,7 +11646,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // v75.83: the pots, and what the form would take from / put back into one
   function owedPotList() {
     var out = [];
-    savingData().items.forEach(function (it) { if (it.type === 'pot') out.push({ id: String(it.p.id), name: it.p.name || 'Pot', held: r2(it.held) }); });
+    savingData().items.forEach(function (it) { if (it.type === 'pot') out.push({ id: String(it.p.id), name: it.p.name || 'Pot', balance: r2(it.balance), held: r2(it.held) }); });
     return out;
   }
   function owedPotCalc(form, dir) {
@@ -11675,18 +11676,24 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     }
     var cur = null;
     pots.forEach(function (x) { if (x.id === pick) cur = x; });
-    var amt = 0, before = 0, mode = 'all', want = 0;
+    var amt = 0, before = 0, availableBefore = 0, mode = 'all', want = 0;
     if (cur) {
-      before = cur.held;
-      if (prevE && prevE.pot && String(prevE.pot.id) === cur.id) before = r2(before + (prevE.dir === 'tmb' ? -1 : 1) * (Number(prevE.pot.amt) || 0)); // the edited entry's own draw back out
+      before = cur.balance; availableBefore = cur.held;
+      if (prevE && prevE.pot && String(prevE.pot.id) === cur.id) {
+        var undo = (prevE.dir === 'tmb' ? -1 : 1) * (Number(prevE.pot.amt) || 0);
+        before = r2(before + undo); availableBefore = r2(availableBefore + undo);
+      } // preserve the existing draw limit; show the signed balance
       if (dir === 'ipf') {
         mode = (form.getAttribute('data-potamt') === 'mine' && M > 0 && T > M) ? 'mine' : 'all';
         want = mode === 'mine' ? M : T;
-        amt = Math.min(want, Math.max(0, before));
+        amt = Math.min(want, Math.max(0, availableBefore));
       } else { want = T; amt = Math.min(T, cur.left); }
       amt = r2(Math.max(0, amt));
     }
-    return { show: true, pots: pots, cur: cur, amt: amt, want: r2(want), before: r2(before), after: r2(before + (dir === 'tmb' ? amt : -amt)), mode: mode, T: T, M: M, dir: dir };
+    var after = r2(before + (dir === 'tmb' ? amt : -amt));
+    return { show: true, pots: pots, cur: cur, amt: amt, want: r2(want), before: r2(before), after: after,
+      shortfallCovered: dir === 'tmb' ? r2(Math.min(amt, Math.max(0, -before))) : 0,
+      newlyHeld: dir === 'tmb' ? r2(Math.max(0, after) - Math.max(0, before)) : 0, mode: mode, T: T, M: M, dir: dir };
   }
   function owedPotRender(form, dir) {
     var row = form && form.querySelector ? form.querySelector('.oent-potrow') : null;
@@ -11697,9 +11704,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     row.style.display = '';
     var open = form.getAttribute('data-potopen') === '1';
     var btn = row.querySelector('.oent-pothint'), lab = btn && btn.querySelector('span'), box = row.querySelector('.oent-potbox');
-    var P = function (v) { return '\u20b1' + lnMoney0(v); };
+    var P = function (v) { return (v < 0 ? '−' : '') + '\u20b1' + lnMoney0(Math.abs(v)); };
     var txt = dir === 'tmb'
-      ? (c.cur ? 'Goes back to ' + c.cur.name + ' pot \u00b7 change' : 'Put it back in a savings pot?')
+      ? (c.cur ? 'Goes back to ' + c.cur.name + ' pot' + (c.shortfallCovered > 0 ? ' · ' + P(c.shortfallCovered) + ' covers shortfall' : ' · change') : 'Put it back in a savings pot?')
       : (c.cur && !open ? 'From ' + c.cur.name + ' pot \u00b7 ' + P(c.amt) : 'Pay from a savings pot?');
     if (lab) lab.textContent = txt;
     if (btn) { btn.setAttribute('aria-expanded', open ? 'true' : 'false'); btn.classList.toggle('open', open); }
@@ -11708,7 +11715,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (!open) { box.innerHTML = ''; return; }
     var h = '<div class="oent-potchips"><button type="button" class="oent-pchip' + (c.cur ? '' : ' on') + '" data-ow-pot="">None</button>';
     c.pots.forEach(function (x) {
-      h += '<button type="button" class="oent-pchip' + (c.cur && c.cur.id === x.id ? ' on' : '') + '" data-ow-pot="' + esc(x.id) + '">' + esc(x.name) + ' ' + P(x.held) + '</button>';
+      h += '<button type="button" class="oent-pchip' + (c.cur && c.cur.id === x.id ? ' on' : '') + '" data-ow-pot="' + esc(x.id) + '">' + esc(x.name) + ' ' + P(x.balance) + '</button>';
     });
     h += '</div>';
     if (c.cur && dir === 'ipf' && c.M > 0 && c.T > c.M) {
@@ -11718,6 +11725,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     }
     if (c.cur) h += '<p class="oent-potnew">' + esc(c.cur.name) + ' ' + P(c.before) + ' \u2192 ' + P(c.after) +
       (dir === 'ipf' && c.amt < c.want - 0.004 ? ' (all it holds)' : '') + '</p>';
+    if (c.cur && c.shortfallCovered > 0) h += '<p class="oent-potnew">' + P(c.shortfallCovered) + ' covers the shortfall · ' + P(c.newlyHeld) + ' newly held.</p>';
     box.innerHTML = h;
   }
   function owedPotPick(form, dir) {
@@ -15639,12 +15647,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.07, live: new Date(2026, 11, 21, 1, 32) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.08, live: new Date(2026, 11, 22, 17, 20) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.08': ['Savings pots now show negative balances instead of hiding shortfalls. Owed payback previews explain how much covers a shortfall and how much is newly held. No balances or records are changed by the update.'],
     '76.07': ['The Home dues alert only counts payments due within three days or already overdue. Coach still shows the full list.'],
     '76.06': ['Tapping the Free Cash dues alert opens the matching payment rows in Coach instead of Insights.'],
     '76.05': ['Home shows upcoming and overdue dues inside Free Cash. Tap to jump to the matching list in Insights.'],

@@ -1,3 +1,10 @@
+## 2026-12-22 - Show pot shortfalls
+
+> Ship the fix
+
+Interpretation: Display the real negative pot balance and repayment preview without changing available cash or stored entries.
+Release v76.08: show signed pot balances and shortfall coverage in Owed payback previews, keeping the nonnegative reserved-cash amount. Verified with synthetic 10k contributions, 12k draws, and a 3k repayment.
+
 ## 2026-12-21 - Three-day hero dues window
 
 > Only show in hero card if in 3 days or less
