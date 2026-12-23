@@ -1,3 +1,10 @@
+## 2026-12-23 - Food-only hero Peek
+
+> Finai peek gero card, the everyday spending replace with food spending only
+
+Interpretation: In future-cycle Peek projections, prefer only the Food budget (including month override), otherwise the same weighted historical average of Food expenses only. Preserve the switch, plan dues, savings, current-cycle accounting and other spending views. Relabel the row and chart consistently.
+Release v76.09: full release gates passed, including mixed food/non-food budgets and historical transactions, overrides, projected chart and carry. No ledger data changed.
+
 ## 2026-12-22 - Show pot shortfalls
 
 > Ship the fix

@@ -4660,15 +4660,18 @@ waitReady().then(async function (F) {
       ok(F.cycleProjection('next', 'with', 9).off === 5, 'v75.47: no further than 5 cycles');
       var ev99 = F.everydayFor(ps99[1].month);
       ok(ev99.src === 'spent' || ev99.src === 'none', 'v75.47: no budgets set -> your past spending is the fallback (' + ev99.src + ' ' + ev99.amt + ')');
-      var bud99 = st.base.budgets; st.base.budgets = { Food: 6000, Transpo: 2500 };
+      var bud99 = st.base.budgets, ov99 = st.base.budget_overrides; st.base.budgets = { Food: 6000, Transpo: 2500 };
       var ev99b = F.everydayFor(ps99[1].month);
-      ok(ev99b.src === 'budgets' && Math.abs(ev99b.amt - 8500) < 0.005, 'v75.47: budgets win when set (' + ev99b.amt + ')');
+      ok(ev99b.src === 'budgets' && Math.abs(ev99b.amt - 6000) < 0.005, 'v75.47: budgets win when set (' + ev99b.amt + ')');
+      st.base.budget_overrides = {}; st.base.budget_overrides[ps99[1].month] = { Food: 4000, Transpo: 9000 };
+      ok(F.everydayFor(ps99[1].month).amt === 4000, 'food budget override applies only to Food');
+      st.base.budget_overrides = ov99;
       var hs99 = F.heroSteps('next', 3), p99 = F.cycleProjection('next', 'with', 3);
       var last99 = hs99.steps.length ? hs99.steps[hs99.steps.length - 1].after : hs99.start;
-      ok(Math.abs(hs99.start - p99.carry) < 0.005 && Math.abs(last99 - p99.net) < 0.005 && hs99.steps.some(function (x) { return x.items.some(function (i) { return i.label === 'Everyday spending'; }); }), 'v75.47: the graph for 3 cycles ahead runs carry -> end, everyday spending by week');
+      ok(Math.abs(hs99.start - p99.carry) < 0.005 && Math.abs(last99 - p99.net) < 0.005 && hs99.steps.some(function (x) { return x.items.some(function (i) { return i.label === 'Food spending'; }); }), 'v75.47: the graph for 3 cycles ahead runs carry -> end, everyday spending by week');
       st.cbDeductOpen = true; st.cbEvOpen = true; F.peekGo(3); // v75.48: the rows sit inside Coming out; v75.52: Everyday opened
       var cb99 = String(byIdStub('cycleBlock').innerHTML || '');
-      ok(st.cycleMode === 'next' && cb99.indexOf('In 3 cycles') >= 0 && cb99.indexOf('Everyday spending') >= 0 && cb99.indexOf('Your budgets') >= 0, 'v75.47: the card says In 3 cycles with an Everyday spending row from your budgets');
+      ok(st.cycleMode === 'next' && cb99.indexOf('In 3 cycles') >= 0 && cb99.indexOf('Food spending') >= 0 && cb99.indexOf('Your food budget') >= 0, 'v75.47: the card says In 3 cycles with a Food spending row from your food budget');
       F.peekGo(0); st.base.budgets = bud99;
       ok(st.cycleMode === 'this', 'v75.47: back to This cycle');
       // ============ PART 100: v75.48 - a cycle ahead reads like This cycle ============
@@ -4677,13 +4680,13 @@ waitReady().then(async function (F) {
       var c100 = String(byIdStub('cycleBlock').innerHTML || ''), p100 = F.cycleProjection('next', 'with', 2);
       var o100 = ['>Carried over<', '>Salary \u00b7 ', '>Coming out', '>Free at the end<'].map(function (w) { return c100.indexOf(w); });
       ok(o100.every(function (x, i) { return x >= 0 && (i === 0 || x > o100[i - 1]); }), 'v75.48: the rows read Carried over, Salary, Coming out, Free at the end');
-      ok(c100.indexOf('Everyday spending') < 0 && c100.indexOf('class="cbnet"') < 0, 'v75.48: Coming out starts folded, no separate net line');
+      ok(c100.indexOf('Food spending') < 0 && c100.indexOf('class="cbnet"') < 0, 'v75.48: Coming out starts folded, no separate net line');
       st.cbDeductOpen = true; F.renderCycleBlock();
       var c100b = String(byIdStub('cycleBlock').innerHTML || '');
-      ok(c100b.indexOf('Everyday spending') > c100b.indexOf('Coming out') && c100b.indexOf('Everyday spending') < c100b.indexOf('Free at the end'), 'v75.48: opened, everyday spending sits inside Coming out');
+      ok(c100b.indexOf('Food spending') > c100b.indexOf('Coming out') && c100b.indexOf('Food spending') < c100b.indexOf('Free at the end'), 'v75.48: opened, everyday spending sits inside Coming out');
       st.cbDeductOpen = false; F.peekGo(0);
       // ============ PART 101: v75.50 - the average is a switch ============
-      console.log('\n== PART 101: v75.50 - counting your average spending is optional ==');
+      console.log('\n== PART 101: v75.50 - counting your average food spending spending is optional ==');
       var bud101 = st.base.budgets; st.base.budgets = {};
       var on101 = F.cycleProjection('next', 'with', 2);
       F.peekAvgSet(false);
@@ -4698,13 +4701,13 @@ waitReady().then(async function (F) {
       ok(c101b.indexOf('id="cbAvgSw"') < 0 && F.cycleProjection('next', 'with', 2).everydaySrc === 'budgets', 'v75.50: budgets set -> budgets used, no switch (even with the average off)');
       F.peekAvgSet(true); st.base.budgets = bud101; st.cbDeductOpen = false; F.peekGo(0);
       // ============ PART 102: v75.52 - the peek rows fold ============
-      console.log('\n== PART 102: v75.52 - Saving for and Everyday spending fold in the peek ==');
+      console.log('\n== PART 102: v75.52 - Saving for and Food spending fold in the peek ==');
       st.cbDeductOpen = true; st.cbEvOpen = false; st.cbSaveOpen = false; F.peekGo(1);
       var c102 = String(byIdStub('cycleBlock').innerHTML || '');
-      ok(c102.indexOf('id="cbEvRow"') >= 0 && c102.indexOf('aria-expanded="false"') >= 0 && c102.indexOf('your budgets') < 0 && c102.indexOf('your average') < 0 && c102.indexOf('<small>') < 0, 'v75.52: Everyday spending is folded - no source line until opened');
+      ok(c102.indexOf('id="cbEvRow"') >= 0 && c102.indexOf('aria-expanded="false"') >= 0 && c102.indexOf('your food budget') < 0 && c102.indexOf('your average food spending') < 0 && c102.indexOf('<small>') < 0, 'v75.52: Food spending is folded - no source line until opened');
       st.cbEvOpen = true; F.renderCycleBlock();
       var c102b = String(byIdStub('cycleBlock').innerHTML || '');
-      ok(/class="cbsub"><span class="sl">(Your budgets|Your average|₱[0-9,]+ a day|Not counted|No budgets)/.test(c102b), 'v75.52: opened, the source shows as a sub-row');
+      ok(/class="cbsub"><span class="sl">(Your food budget|Your average food spending|₱[0-9,]+ a day|Not counted|No food budget)/.test(c102b), 'v75.52: opened, the source shows as a sub-row');
       st.cbEvOpen = false; st.cbDeductOpen = false; F.peekGo(0);
       // ============ PART 103: v75.53 - Get started ============
       console.log('\n== PART 103: v75.53 - the Get started steps tick themselves ==');
@@ -4722,16 +4725,16 @@ waitReady().then(async function (F) {
       global.localStorage.getItem = gi103; global.localStorage.setItem = si103;
       // ============ PART 104: v75.54 - the everyday average is per logged day ============
       console.log('\n== PART 104: v75.54 - everyday spending = per-day rate over the last 2 cycles x the days ahead ==');
-      var bud104 = st.base.budgets, tx104 = st.txns; st.base.budgets = {}; F.peekAvgSet(true);
+      var bud104 = st.base.budgets, tx104 = st.txns; st.base.budgets = { Transpo: 99999 }; F.peekAvgSet(true);
       var mAdd104 = function (m, k) { var q = m.split('-'), t = new Date(Number(q[0]), Number(q[1]) - 1 + k, 1); return t.getFullYear() + '-' + (t.getMonth() < 9 ? '0' : '') + (t.getMonth() + 1); };
       var iso104 = function (d) { return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate(); };
       var add104 = function (iso, k) { var q = iso.split('-'); return iso104(new Date(Number(q[0]), Number(q[1]) - 1, Number(q[2]) + k)); };
       var days104 = function (a, b) { var x = a.split('-'), y = b.split('-'); return Math.round((new Date(y[0], y[1] - 1, y[2]) - new Date(x[0], x[1] - 1, x[2])) / 864e5) + 1; };
       var nextM104 = F.cycleProjection('next', 'with', 1).month, c1 = F.cycleDataFor(mAdd104(nextM104, -2), st.base), c2 = F.cycleDataFor(mAdd104(nextM104, -3), st.base);
       var proto104 = tx104.filter(function (t) { return !t.xfer && !t.planRef && t.kind === 'cash_out' && F.spendOf(t) > 0; })[0] || tx104.filter(function (t) { return F.spendOf(t) > 0 && !t.planRef && !t.xfer; })[0];
-      var mk104 = function (date, amt) { var t = JSON.parse(JSON.stringify(proto104)); t.id = 'p104' + date + amt; t.date = date; t.amount = amt; delete t.planRef; delete t.xfer; return t; };
+      var mk104 = function (date, amt) { var t = JSON.parse(JSON.stringify(proto104)); t.id = 'p104' + date + amt; t.date = date; t.amount = amt; t.category = 'Food'; delete t.planRef; delete t.xfer; return t; };
       var d2 = add104(c2.start, 15);
-      st.txns = [mk104(d2, 9000), mk104(c1.start, 15000)];
+      st.txns = [mk104(d2, 9000), mk104(c1.start, 15000), Object.assign(mk104(c1.start, 100000), { category: 'Transpo' }), Object.assign(mk104(c1.start, 50000), { planRef: { id: 'fake-plan' } }), Object.assign(mk104(c1.start, 30000), { xfer: 'fake-move' }), Object.assign(mk104(c1.start, 20000), { kind: 'card_payment' })];
       var ok104 = Math.abs(F.spendOf(st.txns[0]) - 9000) < 0.01;
       var ev104 = F.everydayFor(nextM104), cN = F.cycleDataFor(nextM104, st.base);
       var rate104 = 24000 / (days104(d2, c2.end) + days104(c1.start, c1.end));
