@@ -2716,7 +2716,7 @@ def main():
     check("v75.48 (boss: '-remove the i icon in the hero card -check if the hero card peeking cycles looks neat like the current cycle'): no (i) beside Left to spend; a cycle ahead reads like This cycle - Carried over, Salary, one folded Coming out (plan dues, Saving for, everyday spending) and a Free at the end row in the Free cash style. Smoke PART 100",
           'id="heroInfo"' not in html and "var nInner = rows.slice(nStart), nTotal = r2(p.plans + p.potTotal + p.everyday);" in js
           and '<div class=\"lab ind\">Carried over</div>' in js and "PART 100: v75.48" in smoke and "'75.48': [" in js)
-    check("v75.47 (boss: 'the this/next cycle toggle in hero card for peeking, can we extend it to more cycles' -> 'budgets first, actual spending fallback, build A'): arrows step the hero peek up to PEEK_MAX = 5 cycles ahead; each starts from the previous cycle's end; every cycle ahead takes off everyday spending (budgets, else the average of your last 3 full cycles, plan payments left out); the graph spreads it by week. Smoke PART 99",
+    check("v75.47 (boss: 'the this/next cycle toggle in hero card for peeking, can we extend it to more cycles' -> 'budgets first, actual spending fallback, build A'): arrows step the hero peek up to PEEK_MAX = 5 cycles ahead; each starts from the previous cycle's end; every cycle ahead takes off projected spending (v76.09: Food budget, else Food average of last 2 cycles, plan payments left out); the graph spreads it by week. Smoke PART 99",
           "var PEEK_MAX = 5;" in js and "function everydayFor(m) {" in js and "function cycleProjection(mode, salMode, off) {" in js
           and "var prevP = cycleProjection('next', salMode, off - 1);" in js and "function peekGo(off) {" in js
           and 'class="cbarr" data-step="1"' in js and ".cbstep{" in html and "PART 99: v75.47" in smoke and "'75.47': [" in js)
@@ -2848,7 +2848,7 @@ def main():
     check("v75.55 (boss: 'live check the tour if it looks great for all steps'): Plans and the Ledger are separate tour stops (no ring around the + between them), and on an empty book the first stops say what the empty card turns into",
           "{ el: tabBtn('money'), t: 'Plans'," in js and "{ el: tabBtn('ledger'), t: 'Ledger'," in js and "function unionBox(" not in js
           and "Once your numbers are in, this card shows Free Cash" in js and "'75.55': [" in js)
-    check("v75.54 (boss: 'make it avergae of last 2 cycles, weighted to account for incomplete cycles'): with no budgets, everyday spending ahead = spend per LOGGED day over the last 2 full cycles (from your first entry on) x the days in that cycle; the row shows the per-day rate",
+    check("v75.54 (boss: 'make it avergae of last 2 cycles, weighted to account for incomplete cycles'): with no Food budget, food spending ahead = food spend per LOGGED day over the last 2 full cycles (from your first entry on) x the days in that cycle; the row shows the per-day rate",
           "for (var k = 1; k <= 2; k++) {" in js and "var from = first > cd.start ? first : cd.start;" in js
           and "amt: r2(rate * (diffDays(cdM.start, cdM.end) + 1))" in js and "everydayRate: evK.rate" in js
           and "PART 104: v75.54" in smoke and "'75.54': [" in js)
@@ -2856,9 +2856,9 @@ def main():
           'id="startCard"' in html and "function startSteps() {" in js and "function tourStops(kind) {" in js
           and "tourRun('tour', true)" in js and "startSet('peek', true)" in js and 'id="tourDay"' not in html
           and "PART 103: v75.53" in smoke and "'75.53': [" in js)
-    check("v75.52 (boss: 'the hero card peeks such as the saving for should only show details when expnded just ike the rest of the rows'): in a cycle ahead Saving for (cbSaveRow) and Everyday spending (cbEvRow) are folded rows; the pots and the everyday source (with the v75.50 switch) show only when opened",
+    check("v75.52 (boss: 'the hero card peeks such as the saving for should only show details when expnded just ike the rest of the rows'): in a cycle ahead Saving for (cbSaveRow) and Food spending (cbEvRow) are folded rows; the pots and the everyday source (with the v75.50 switch) show only when opened",
           'id="cbEvRow" role="button"' in js and "state.cbEvOpen = !state.cbEvOpen;" in js
-          and "Everyday spending<small>" not in js and "Saving for<small>" not in js
+          and "Food spending<small>" not in js and "Saving for<small>" not in js
           and "PART 102: v75.52" in smoke and "'75.52': [" in js)
     check("v75.51 (boss: 'check why the google accoutn sign in is not persisting as sign in, it signs out most of the time when i look at it'): the friend-link route signs in anonymously only after Firebase has restored the saved sign-in (cloudAuthSettled waits for the first onAuthStateChanged), so it no longer replaces the Google sign-in",
           "function cloudAuthSettled() { return cloudLoad().then(function () { return cloudAuthFirst; }); }" in js
@@ -2866,7 +2866,7 @@ def main():
           and js.count("cloudAuthSettled().then(function () {") == 2
           and "return cloudLoad().then(function () {\n      if (cloudFb.auth.currentUser) return;" not in js
           and "'75.51': [" in js)
-    check("v75.50 (boss: 'the average but optional, mockup first' -> 'A, switch on row'): with no budgets set, a switch on the Everyday spending row (cbAvgSw, role=switch) counts your average spending in the cycles ahead or not; on by default, remembered (fin.peek.avg.v1); off = 0 'not counted · no budgets set'; budgets always win. Smoke PART 101",
+    check("v75.50 (boss: 'the average but optional, mockup first' -> 'A, switch on row'): with no Food budget set, a switch on the Food spending row (cbAvgSw, role=switch) counts your average spending in the cycles ahead or not; on by default, remembered (fin.peek.avg.v1); off = 0 'not counted · no food budget set'; Food budgets always win. Smoke PART 101",
           "var PEEK_AVG_LS = 'fin.peek.avg.v1';" in js and "if (!peekAvgOn()) return { amt: 0, src: 'off', n: 0 };" in js
           and 'id="cbAvgSw" role="switch"' in js and ".cbsw{" in html and "PART 101: v75.50" in smoke and "'75.50': [" in js)
     check("v75.44 -> v75.49 (boss: 'Remove them too'): the (i) explanations on the hero card are removed again (v75.48 removed the one beside Left to spend). Smoke PART 97",

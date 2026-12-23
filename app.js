@@ -5750,7 +5750,7 @@
   }
   // v75.47 (boss: 'the this/next cycle toggle in hero card for peeking, can we extend it to more cycles' -> 'budgets
   // first, actual spending fallback, build A'): the peek steps up to PEEK_MAX cycles ahead. Every cycle ahead also takes
-  // off everyday spending: your budgets for that month, or (no budgets set) what you spent on average in your last 3
+  // off food spending: your Food budget for that month, or (no Food budget set) what you spent on Food in your last 2
   // full cycles - plan payments, moves and friends' shares left out.
   var PEEK_MAX = 5;
   function cycleMonthAdd(m, k) {
@@ -5758,7 +5758,7 @@
     return t.getFullYear() + '-' + (t.getMonth() < 9 ? '0' : '') + (t.getMonth() + 1);
   }
   // v75.50 (boss: 'the average but optional, mockup first' -> 'A, switch on row'): with no budgets set, counting your
-  // average spending in the cycles ahead is a switch on the Everyday spending row - on by default, remembered on this phone
+  // average food spending in the cycles ahead is a switch on the Food spending row - on by default, remembered on this phone
   var PEEK_AVG_LS = 'fin.peek.avg.v1';
   function peekAvgOn() {
     if (state.peekAvg == null) { var v = null; try { v = localStorage.getItem(PEEK_AVG_LS); } catch (e) {} state.peekAvg = v !== '0'; }
@@ -5773,7 +5773,8 @@
     var b = state.base || {}, ovM = (b.budget_overrides || {})[m] || {}, keys = {}, bud = 0;
     Object.keys(b.budgets || {}).forEach(function (k) { keys[k] = true; });
     Object.keys(ovM).forEach(function (k) { keys[k] = true; });
-    Object.keys(keys).forEach(function (k) { var a = ovM[k] !== undefined ? Number(ovM[k]) : Number((b.budgets || {})[k]); if (a > 0) bud += a; });
+    // v76.09: Peek forecasts Food only, not all discretionary categories.
+    Object.keys(keys).forEach(function (k) { if (String(k).trim().toLowerCase() !== 'food') return; var a = ovM[k] !== undefined ? Number(ovM[k]) : Number((b.budgets || {})[k]); if (a > 0) bud += a; });
     if (bud > 0.004) return { amt: r2(bud), src: 'budgets', n: 0 };
     if (!peekAvgOn()) return { amt: 0, src: 'off', n: 0 }; // v75.50: you switched the average off
     // v75.54 (boss: 'make it avergae of last 2 cycles, weighted to account for incomplete cycles say a cycle only has
@@ -5789,7 +5790,7 @@
       var dd = diffDays(from, cd.end) + 1, s = 0;
       (state.txns || []).forEach(function (t) {
         var d = String(t.date || '');
-        if (d < from || d > cd.end || t.planRef) return; // a plan payment is already a plan due
+        if (d < from || d > cd.end || t.planRef || String(t.category || '').trim().toLowerCase() !== 'food') return; // Food only; plan payments are already a plan due
         s += spendOf(t);
       });
       tot += s; days += dd; n++;
@@ -8947,10 +8948,10 @@
         }).join('') + '</div>';
       }
       // v75.47: everyday spending in the cycle ahead, and where the number comes from
-      var evSub = p.everydaySrc === 'budgets' ? 'your budgets' : p.everydaySrc === 'spent' ? (p.everydayRate != null ? pesoShort(Math.round(p.everydayRate)) + ' a day · ' : 'your average, ') + 'last ' + (p.everydayN === 1 ? 'cycle' : p.everydayN + ' cycles') : p.everydaySrc === 'off' ? 'not counted · no budgets set' : 'no budgets or spending yet';
-      var evSw = (p.everydaySrc === 'spent' || p.everydaySrc === 'off') ? '<button type="button" class="cbsw' + (p.everydaySrc === 'spent' ? ' on' : '') + '" id="cbAvgSw" role="switch" aria-checked="' + (p.everydaySrc === 'spent' ? 'true' : 'false') + '" aria-label="Count your average spending"></button>' : ''; // v75.50
+      var evSub = p.everydaySrc === 'budgets' ? 'your food budget' : p.everydaySrc === 'spent' ? (p.everydayRate != null ? pesoShort(Math.round(p.everydayRate)) + ' a day · ' : 'your average food spending, ') + 'last ' + (p.everydayN === 1 ? 'cycle' : p.everydayN + ' cycles') : p.everydaySrc === 'off' ? 'not counted · no food budget set' : 'no food budget or spending yet';
+      var evSw = (p.everydaySrc === 'spent' || p.everydaySrc === 'off') ? '<button type="button" class="cbsw' + (p.everydaySrc === 'spent' ? ' on' : '') + '" id="cbAvgSw" role="switch" aria-checked="' + (p.everydaySrc === 'spent' ? 'true' : 'false') + '" aria-label="Count your average food spending"></button>' : ''; // v75.50
       var eOpen = !!state.cbEvOpen; // v75.52: folded; open = where the number comes from (and the v75.50 switch)
-      rows += '<div class="cbrow cbev' + (p.everyday > 0.004 ? '' : ' mut') + '" id="cbEvRow" role="button" tabindex="0" aria-expanded="' + (eOpen ? 'true' : 'false') + '"><div class="lab"><span class="chev' + (eOpen ? ' open' : '') + '">▸</span>Everyday spending</div><div class="amt' + (p.everyday > 0.004 ? ' minus' : '') + '">' + (p.everyday > 0.004 ? '− ' + money(p.everyday) : '0') + '</div></div>';
+      rows += '<div class="cbrow cbev' + (p.everyday > 0.004 ? '' : ' mut') + '" id="cbEvRow" role="button" tabindex="0" aria-expanded="' + (eOpen ? 'true' : 'false') + '"><div class="lab"><span class="chev' + (eOpen ? ' open' : '') + '">▸</span>Food spending</div><div class="amt' + (p.everyday > 0.004 ? ' minus' : '') + '">' + (p.everyday > 0.004 ? '− ' + money(p.everyday) : '0') + '</div></div>';
       if (eOpen) rows += '<div class="cbsubwrap"><div class="cbsub"><span class="sl">' + evSub.charAt(0).toUpperCase() + evSub.slice(1) + '</span><span class="sv">' + evSw + '</span></div></div>';
       var nInner = rows.slice(nStart), nTotal = r2(p.plans + p.potTotal + p.everyday);
       var nCount = [p.plans, p.potTotal, p.everyday].filter(function (v) { return v > 0.004; }).length;
@@ -9186,7 +9187,7 @@
       if (p.everyday > 0.004) {
         var wk = [], dw = p.start; while (dw <= p.end) { wk.push(dw); dw = isoAdd(dw, 7); }
         var per = r2(p.everyday / wk.length), left = p.everyday;
-        wk.forEach(function (d, i) { var a = i === wk.length - 1 ? r2(left) : per; left = r2(left - a); add(d, 'Everyday spending', -a); });
+        wk.forEach(function (d, i) { var a = i === wk.length - 1 ? r2(left) : per; left = r2(left - a); add(d, 'Food spending', -a); });
       }
     }
     function build() {
@@ -9288,7 +9289,7 @@
       below2 = '<div class="hs-panel"><div class="hs-r"><b>' + esc(dayMonth(s0.date) + ' · ' + lab) + '</b><b class="' + (s0.amt < 0 ? 'neg' : 'pos') + '">' + (s0.amt < 0 ? '− ' : '+ ') + esc(pesoFull(Math.abs(s0.amt))) + '</b></div>' +
         (parts ? '<div class="hs-p">' + esc(parts) + '</div>' : '') +
         '<div class="hs-r hs-m"><span>Left after</span><span>' + esc(pesoFull(s0.after)) + '</span></div></div>';
-    } else below2 = '<p class="hs-cap">' + (steps.length ? 'Tap a step to see what it is · ' : '') + (mode === 'next' ? 'everyday spending spread by week' : 'daily spending not included') + '</p>';
+    } else below2 = '<p class="hs-cap">' + (steps.length ? 'Tap a step to see what it is · ' : '') + (mode === 'next' ? 'food spending spread by week' : 'daily spending not included') + '</p>';
     box.innerHTML = svg + below2;
     var rs = box.querySelectorAll ? box.querySelectorAll('[data-hstep]') : [];
     for (var ri = 0; ri < rs.length; ri++) rs[ri].onclick = function () {
@@ -15647,12 +15648,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.08, live: new Date(2026, 11, 22, 17, 20) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.09, live: new Date(2026, 11, 23, 22, 10) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.09': ['Peek now deducts only projected Food spending, using your Food budget or the average Food spending per logged day. Other spending and current balances are unchanged.'],
     '76.08': ['Savings pots now show negative balances instead of hiding shortfalls. Owed payback previews explain how much covers a shortfall and how much is newly held. No balances or records are changed by the update.'],
     '76.07': ['The Home dues alert only counts payments due within three days or already overdue. Coach still shows the full list.'],
     '76.06': ['Tapping the Free Cash dues alert opens the matching payment rows in Coach instead of Insights.'],
