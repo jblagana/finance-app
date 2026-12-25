@@ -15986,12 +15986,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.20, live: new Date(2026, 11, 25, 23, 46) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.21, live: new Date(2026, 11, 26, 0, 49) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.21': ['Coach chat uses content-sized user bubbles and wider replies, with readable plan names and dates and intact currency amounts. Existing messages, chat actions and financial data are unchanged.'],
     '76.20': ['Home Coach gives a short, actionable local note with essential warnings and a useful detail instead of repeated or roasty prose. Existing financial calculations, due controls and full chat remain unchanged.'],
     '76.19': ['Coach settings now show online availability first, group chat, privacy and connection controls, and accurately explain that Home notes stay local. Online coaching still requires explicit consent.'],
     '76.18': ['Owed Manage link now puts connection status, unsent updates, last check and Check now first. Sharing privacy and disconnect are separate. Sync behavior and confirmation are unchanged.'],

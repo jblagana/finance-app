@@ -167,6 +167,7 @@ $preflight = @(
   (Join-Path $repo "tools\test_owed_manage_link.js"),
   (Join-Path $repo "tools\test_coach_settings_compact.js"),
   (Join-Path $repo "tools\test_compact_home_coach.js"),
+  (Join-Path $repo "tools\test_chat_readability.js"),
   (Join-Path $repo "worker\worker.js"),
   (Join-Path $root "check_site.py"),
   (Join-Path $root "test_chat_parser.py")
@@ -233,6 +234,10 @@ Gate "coach settings: node tools\test_coach_settings_compact.js" {
 
 Gate "home coach: node tools\test_compact_home_coach.js" {
   Set-Location $repo; node tools\test_compact_home_coach.js
+}
+
+Gate "chat readability: node tools\test_chat_readability.js" {
+  Set-Location $repo; node tools\test_chat_readability.js
 }
 
 Write-Host ""
