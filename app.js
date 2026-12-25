@@ -51,19 +51,19 @@
     // v73.75: renderProjection/renderPace dropped from every key — the Money
     // tab's Projection card and the Ledger tab's Spend-pace card are GONE
     // (boss-approved mockup_compact_livenumbers.html).
-    txn: [renderCoach, renderInsights, updateChargeHint, renderHero, renderDonut, renderMoneyLog, renderCoachNote, renderMood, renderPlans, reconRender],
-    plan: [renderPlans, renderInsights, renderCoach, renderHero, renderCoachNote, renderMood],
+    txn: [renderCoach, renderInsights, updateChargeHint, renderHero, renderDonut, renderMoneyLog, renderMood, renderPlans, reconRender],
+    plan: [renderPlans, renderInsights, renderCoach, renderHero, renderMood],
     // v72.30: a base save can file 'Adjustment' ledger rows — the Ledger tab follows
     // v73.42: renderSummary/renderObligations/renderSinking are GONE (their
     // cards were cut from the Money tab) — the repaint lists drop them.
-    snap: [renderCoach, renderInsights, seedAccounts, renderAddEmpty, updateChargeHint, renderHero, renderBaseStatus, renderCoachNote, seedCategories, renderMoneyLog, renderMood, reconRender],
+    snap: [renderCoach, renderInsights, seedAccounts, renderAddEmpty, updateChargeHint, renderHero, renderBaseStatus, seedCategories, renderMoneyLog, renderMood, reconRender],
     // v73.49: renderMoneyLog on 'adj' — a reset files its audit rows (k='r')
     // into the money log, but 'adj' never repainted the Ledger tab, so the
     // rows existed in state.moneyLog yet the card stayed stale until the next
     // unrelated emit.
-    adj: [renderCoach, renderInsights, updateChargeHint, renderHero, renderMoneyLog, renderCoachNote, renderMood, reconRender],
+    adj: [renderCoach, renderInsights, updateChargeHint, renderHero, renderMoneyLog, renderMood, reconRender],
     owed: [renderOwed],
-    ui: [seedAccounts, seedCategories, renderCoach, renderInsights, renderAddEmpty, renderPlans, renderFooter, updateChargeHint, renderHero, renderDonut, renderMoneyLog, renderOwed, renderCoachNote, renderMood, reconRender]
+    ui: [seedAccounts, seedCategories, renderCoach, renderInsights, renderAddEmpty, renderPlans, renderFooter, updateChargeHint, renderHero, renderDonut, renderMoneyLog, renderOwed, renderMood, reconRender]
   };
   function emit(keys) {
     var list = (typeof keys === 'string' ? [keys] : keys) || ['ui'];
@@ -7890,7 +7890,7 @@
         sub = 'Same story as your last check — ' + (info.alerts.indexOf('prepay') >= 0 ? 'the prepay is still the priority. Nothing happened, and I respect the commitment. ' : 'the items below are still the priority. You have not changed, and that is its own kind of loyalty. ') + sub;
       }
     }
-    el.className = 'card coach ' + cls + (coachNoteOn ? ' has-note' : '');
+    el.className = 'card coach ' + cls;
     var h = byId('coachHead'), sb = byId('coachSub');
     if (h) h.textContent = head;
     if (sb) sb.textContent = coreSub; // v74.35: the core line only
@@ -8813,78 +8813,8 @@
   // ---------- Phase 3: hero free-cash card + SVG cash sparkline ----------
   var heroVal = null;
   // ---------- v55: the Coach's note (Home Overview) ----------
-  // A short read-only AI paragraph about the user's money right now, built
-  // from the SAME locally-computed snapshot that feeds the chat coach (chat.js
-  // coachSnapshot, via the __financeChat hooks) — one source of numbers. The
-  // reply is cached in localStorage keyed by the snapshot fingerprint: zero
-  // API calls while the numbers are unchanged. Hidden when there are no
-  // numbers yet; when the coach is unreachable the last note is kept with a
-  // note, or the card hides. The coach only writes chat text — never data.
-  var NOTE_KEY = 'fin.ai.coachnote.v1';
-  var coachNoteOn = false; // v74.35: an AI note is showing (the rule line hides)
-  var noteInFlight = false;
-  function readNoteCache() {
-    try { return JSON.parse(localStorage.getItem(NOTE_KEY) || 'null'); } catch (e) { return null; }
-  }
-  function paintCoachNote(el, txt, stale) {
-    // v73.14: el is the note BLOCK inside the coach card (not a card) —
-    // hiding it never touches the coach card itself
-    // v74.35 (boss: 'combine the coach note and hey jan contents, currently its too verbose'):
-    // the AI note REPLACES the rule line (one paragraph under one header) —
-    // coachNoteOn rides the coach card's class (renderCoach re-applies it)
-    coachNoteOn = !!txt;
-    var cc35 = byId('coach'); if (cc35 && cc35.classList) cc35.classList.toggle('has-note', coachNoteOn);
-    if (!txt) { el.style.display = 'none'; return; }
-    el.style.display = '';
-    var body = byId('coachNoteBody');
-    if (body) body.textContent = txt;
-    // v72.1: the sub line is offline-ONLY — a fresh note shows no sub line at
-    // all; when the coach can't be reached, exactly this line:
-    var sub = byId('coachNoteSub');
-    if (sub) {
-      sub.textContent = stale ? 'Coach Fin is unavailable right now.' : '';
-      sub.style.display = sub.textContent ? '' : 'none';
-    }
-  }
-  function renderCoachNote() {
-    // v73.14: the note paints the block INSIDE #coach (Home slim) — the
-    // coach card's own show/hide gate (insightsData) is untouched
-    var el = byId('coachNoteBlock');
-    if (!el) return;
-    var FAI = typeof window !== 'undefined' ? window.FinAI : null;
-    var chat = typeof window !== 'undefined' ? window.__financeChat : null;
-    if (!FAI || typeof FAI.note !== 'function' || !chat || typeof chat.ctx !== 'function' || typeof chat.coachSnapshot !== 'function') {
-      paintCoachNote(el, '');
-      return;
-    }
-    chat.ctx().then(function (ctx) {
-      var snap = chat.coachSnapshot(ctx);
-      if (!snap.text) { paintCoachNote(el, ''); return; } // no numbers yet
-      var cache = readNoteCache();
-      if (cache && cache.fp === snap.fp && cache.txt) { paintCoachNote(el, cache.txt, false); return; }
-      if (!FAI.remoteAvailable()) {
-        if (cache && cache.txt) paintCoachNote(el, cache.txt, true); // keep the last note
-        else paintCoachNote(el, '');
-        return;
-      }
-      if (noteInFlight) return;
-      noteInFlight = true;
-      FAI.note(snap.text).then(function (txt) {
-        var t = String(txt || '').replace(/^\s+|\s+$/g, '').slice(0, 400);
-        if (t) {
-          try { localStorage.setItem(NOTE_KEY, JSON.stringify({ fp: snap.fp, txt: t, at: Date.now() })); } catch (e) {}
-          paintCoachNote(el, t, false);
-        } else if (cache && cache.txt) {
-          paintCoachNote(el, cache.txt, true);
-        } else {
-          paintCoachNote(el, '');
-        }
-      })['catch'](function () {
-        if (cache && cache.txt) paintCoachNote(el, cache.txt, true);
-        else paintCoachNote(el, '');
-      })['then'](function () { noteInFlight = false; });
-    })['catch'](function () { paintCoachNote(el, ''); });
-  }
+  // v76.14: Coach's Home summary and attention rows are local only.
+  // Online generation is requested by the chat send path, never a repaint.
 
   // ---------- v73.0: Coach Fin's mood — the face IS the status ----------
   // neutral (default) / worried (a card over 70% of its limit, or the
@@ -15938,12 +15868,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.13, live: new Date(2026, 11, 25, 22, 36) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.14, live: new Date(2026, 11, 25, 22, 43) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.14': ['Coach’s note on Home now uses only local rules. Alerts, mood, planning and debt calculations stay available without tokens. The online model is used when you send a chat message or explicitly test a connection.'],
     '76.13': ['Wallet shows each credit card’s editable statement bill below the outstanding balance. Manual bills apply only to that statement, reduce as payments post and return to automatic at the next cut. Settings retains billing dates only; bill edits appear in History without a Ledger adjustment.'],
     '76.12': ['Home separates this cycle’s held Saving for amounts from In pots (earlier pot balances), with older one-off savings shown separately when needed. Expand either row to see the breakdown. Total reserved savings, Free Cash, and future Peek calculations are unchanged.'],
     '76.11': ['A linked recurring payment above the due now uses the same adjustment choices. Keep the plan unchanged by default, or change this bill or future regular payments. No excess is automatically credited to a future due.'],
@@ -18893,8 +18824,6 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (hob) hob.onclick = function () { openSheet('numSheet'); };
     var hcb = byId('homeCoach');
     if (hcb) hcb.onclick = function () { startSetup(); };
-    var cnr = byId('coachNoteRefresh'); // v55: re-ask the coach for a fresh note
-    if (cnr) cnr.onclick = function () { try { localStorage.removeItem(NOTE_KEY); } catch (e) {} renderCoachNote(); };
 
     // v72.34: an update must LAND on one refresh. The worker registers at
     // script time (was: after 'load') so a byte-diff is found as early as

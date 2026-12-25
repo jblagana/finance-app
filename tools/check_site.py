@@ -176,7 +176,7 @@ def main():
               "baseStatus", "baseBody", "baseMigrated", "homeOpenSet", "homeCoach",
               "impBtn", "impFile", "snack", "swToast", "swReload",
               "hero", "heroFree", "heroSub", "sparkBox", "digBody", "coachActs",
-              "coachNoteBlock", "coachNoteBody", "coachNoteSub", "coachNoteRefresh",
+              "coachHead", "coachSub",
               "donut", "donutSvg", "donutLegend", "donutRange",
               # v73.75: "pace"/"paceBox"/"paceNote"/"paceRange" REMOVED — the
               # Ledger tab's Spend-pace card is gone (its slot is the compact
@@ -461,9 +461,9 @@ def main():
           and "'73.2': [" in js)
     check("v73.14 (user: 'rename it to just Coming up' + 'the home tab is so full of info?' + the Fin AI backlog 'repeatable entries'): (1) the Money tab's 'Plans · coming up' heading is now 'Coming up'; (2) Home slim — the due strip is GONE (it previewed the Coming-up list two taps away) and the two AI cards are MERGED: the coach's note is the opening block (#coachNoteBlock) INSIDE the #coach card, so Home reads as one coach voice; (3) REPEATABLE ENTRIES — the repeat select gains 'daily', the form gains a count field (visible only when a repeat is picked; blank = the old window), the plan row carries count + overrides, and the 3-scope model (boss-confirmed) lands in resolveOccurrence: 'just this one' = an exact-date fork, 'this one and after' = applyFrom, 'all' = applyFrom at the series' first occurrence, skip hides the occurrence; (4) the per-occurrence edit sheet (#planEditSheet) — name/amount/date pre-filled from the RESOLVED occurrence + the scope select + skip-this-occurrence + explicit delete-whole-plan; forked dates wear an 'edited' pill; (5) the coach's math (insightsData week items + month plans + the Plan-due rows) reads RESOLVED occurrences, so forks and skips change what the coach says",
           '<h2>Bills &amp; plans</h2>' in html and 'Plans · coming up' not in html  # v75.43 retarget: Bills & plans  # v73.96: the heading is now "Committed" (the v73.14 "Coming up" rename is superseded)
-          and 'id="coachNoteBlock"' in html and 'id="coachNote"' not in html
+          and 'id="coachHead"' in html and 'id="coachSub"' in html and 'id="coachNote"' not in html
           and 'id="dueStrip"' not in html and 'id="dueBody"' not in html
-          and '.coachnote-block{' in html
+          and 'id="coachNoteBlock"' not in html
           and '<option value="daily">Every day</option>' in html and 'id="p_count"' in html and 'id="p_countWrap"' in html
           and "function resolveOccurrence(p, dateISO) {" in js
           and "var cnt = Math.floor(Number(p.count));" in js
@@ -829,7 +829,7 @@ def main():
           and "byId('planEditClose')" not in js
           and "'73.47': [" in js)
     check("v73.49 (boss: 'i tried resetting live numbers, confirm and toast are there. but it didnt write in ledger'): the reset files its k='r' audit rows into state.moneyLog, but the 'adj' emit key never repainted renderMoneyLog — the rows existed in state yet the Ledger card stayed stale until an unrelated emit. renderMoneyLog is now on the 'adj' repaint list, so the audit rows show immediately on confirm (the smoke gate's old 'renders in the ledger' assertion called F.renderMoneyLog() BY HAND, which is why this wiring hole passed every gate)",
-          "adj: [renderCoach, renderInsights, updateChargeHint, renderHero, renderMoneyLog, renderCoachNote, renderMood, reconRender]," in js  # v73.79 retarget: renderCcCards left every key with the CC card (boss: 'remove the card summary in the home tab'); v73.74: the adj key gained reconRender (a reconcile save zeroes the overlay — the card must repaint on 'adj')
+          "adj: [renderCoach, renderInsights, updateChargeHint, renderHero, renderMoneyLog, renderMood, reconRender]," in js  # v73.79 retarget: renderCcCards left every key with the CC card (boss: 'remove the card summary in the home tab'); v73.74: the adj key gained reconRender (a reconcile save zeroes the overlay — the card must repaint on 'adj')
           and "'73.49': [" in js)
     check("v73.50 (boss: 'make the toast persist until swiped'): the snack banner's 7s auto-hide is gone — snack() no longer schedules setTimeout(hideSnack, 7000); the banner lives until the swipe-up release (the pointerup path calls hideSnack), Undo, or a newer toast replaces it. The `ms` parameter stays for call-compat but is ignored",
           "snackTimer = null;" in js
@@ -1281,14 +1281,13 @@ def main():
           "var openDraft = null;" in chatjs
           and "An UNCONFIRMED draft of base-data changes is on screen:" in chatjs
           and "if (rm.storyLines && rm.storyLines.length && !rm.done)" in chatjs)
-    check("shared month snapshot (chat prompts + Home note) with a fingerprint for the note cache",
+    check("shared month snapshot for explicit chat prompts only",
           "function coachSnapshot" in chatjs and "coachSnapshot: coachSnapshot" in chatjs
-          and "function renderCoachNote" in js and "function readNoteCache" in js)
-    check("coach's note card on Home: read-only, cached, hidden without a coach (v73.14: the note is the block INSIDE the coach card — Home slim)",
-          'id="coachNoteBlock"' in html and 'id="coachNoteBody"' in html
-          and 'id="coachNoteRefresh"' in html and ".coachnote-t{" in html
-          and "FAI.note(snap.text)" in js and "NOTE_KEY" in js
-          and "var el = byId('coachNoteBlock');" in js)
+          and "function renderCoachNote" not in js and "FAI.note(" not in js)
+    check("v76.14 Home Coach note uses local rules only; no automatic remote generation or refresh button",
+          'id="coachHead"' in html and 'id="coachSub"' in html and 'id="askFinBtn"' in html
+          and 'id="coachNoteRefresh"' not in html and "renderCoachNote" not in js
+          and "FAI.note(" not in js and "FAI.generate(res.prompt" in chatjs)
     check("token caps raised for the protocol: ai.js 512, sendLlm 256, worker 512",
           "Math.min(512, (opts && opts.maxNew) || 256)" in aijs
           and "{ maxNew: 256 }" in chatjs
@@ -1323,7 +1322,7 @@ def main():
           "Object.keys((state.base && state.base.budgets) || {})" in js
           and "(mi ? 'Other' : 'Unsorted') + '</option>'" in js and "selected>Unsorted</option>" in html)  # v75.43 retarget: Money in has its own list
     check("re-seeded automatically when the base changes (snap render list; v72.30: renderMoneyLog follows — a base save can file 'Adjustment' rows; v73.0: renderMood rides the same key; v73.2: the money pulse; v73.14: the due strip left the list; v73.33: renderRecap left — the Home recap card is gone; v73.74: reconRender rides the same key — a base save must repaint the Reconcile card)",
-          "renderBaseStatus, renderCoachNote, seedCategories, renderMoneyLog, renderMood, reconRender]" in js)
+          "renderBaseStatus, seedCategories, renderMoneyLog, renderMood, reconRender]" in js)
     check("chat matches only stored budget names: no hint list, no 'Other' fallback",
           "function mentionedBudget(t, ctx)" in chatjs
           and "cat: mentionedBudget(t, ctx)" in chatjs
@@ -1415,9 +1414,9 @@ def main():
           and '<use href="#botFace"/>' in html)
 
     print("\n== v72: coach note offline-only sub line + gear glyph (dot releases v72.x) ==")
-    check("the coach note sub line is offline-only (v72.1): stale shows 'Coach Fin is unavailable right now.'; a fresh note shows no sub line (both old variants gone)",
-          "'Coach Fin is unavailable right now.'" in js
-          and "sub.style.display = sub.textContent ? '' : 'none'" in js
+    check("v76.14: the local Home note has no stale remote status or remote refresh",
+          'id="coachNoteSub"' not in html and 'id="coachNoteRefresh"' not in html
+          and "renderCoachNote" not in js
           and "'the online coach reads your numbers" not in js
           and "'the online coach is not reachable right now" not in js)
     check("the settings gear glyph is enlarged to 20px (v72.2); the 44px tap target stays (a11y block)",
@@ -1706,9 +1705,9 @@ def main():
           and "mlShownCount = Math.max(ML_PAGE, mlShownCount - ML_STEP);" in js  # v73.92: Ledger page 10 / step 10 (the Owed pager keeps its 5/5)
           and "names.push('Owed')" not in js
           and "prevTxn.category || 'Unsorted'" in js
-          and "renderBaseStatus, renderCoachNote, seedCategories, renderMoneyLog, renderMood, reconRender]" in js  # v73.74: the snap key gained reconRender (a base save must repaint the Reconcile card); v73.0: renderMood + v73.2: the pulse ride the snap key; v73.14: the due strip left the list; v73.33: the pulse (renderRecap) left the list
+          and "renderBaseStatus, seedCategories, renderMoneyLog, renderMood, reconRender]" in js  # v73.74: the snap key gained reconRender (a base save must repaint the Reconcile card); v73.0: renderMood + v73.2: the pulse ride the snap key; v73.14: the due strip left the list; v73.33: the pulse (renderRecap) left the list
           # v73.79 retarget: renderCcCards left every key with the CC card (boss: 'remove the card summary in the home tab') — the ledger tail moved back
-          and "updateChargeHint, renderHero, renderBaseStatus, renderCoachNote, seedCategories, renderMoneyLog, renderMood, reconRender]" in js)
+          and "updateChargeHint, renderHero, renderBaseStatus, seedCategories, renderMoneyLog, renderMood, reconRender]" in js)
     check("v73.79 (boss: 'remove the card summary in the home tab'): the 2-cell CC summary card (v73.69) is GONE — the #ccCards section is out of index.html, its CSS (ccrow/utilpill/ccgrid) is deleted, renderCcCards is a no-op kept for export call-compat, and it is off every repaint key (txn/plan/snap/adj/ui)",
           "function renderCcCards() { /* v73.79" in js  # the no-op (em-dash avoided: v73.76 pin-escaping lesson)
           and 'id="ccCards"' not in html
@@ -2375,11 +2374,9 @@ def main():
           and "mlOpenKey = mlOpenKey === k ? null : k;" in js
           and "class=\"mlchip' + (on ? ' on' : '')" in js
           and "'74.36': [" in js)
-    check("v74.35 (boss: 'combine the coach note and hey jan contents, currently its too verbose'): the coach card has ONE always-visible Coach's note header; an AI note hides the rule line (#coach.has-note), else the rule line shows only its core sentence (no On repeat / last-check add-ons)",
-          "#coach.has-note #coachHead,#coach.has-note #coachSub{display:none}" in html
-          and html.index('class="coachnote-h"') < html.index('id="coachNoteBlock"')
-          and "coachNoteOn = !!txt;" in js
-          and "el.className = 'card coach ' + cls + (coachNoteOn ? ' has-note' : '');" in js
+    check("v74.35/v76.14: one Coach note header and one local rule line, no remote-note override",
+          html.index('class="coachnote-h"') < html.index('id="coachHead"')
+          and "el.className = 'card coach ' + cls;" in js
           and "var coreSub = sub;" in js
           and "if (sb) sb.textContent = coreSub; // v74.35" in js
           and "'74.35': [" in js)

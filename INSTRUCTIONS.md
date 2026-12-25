@@ -1,3 +1,12 @@
+## 2026-12-25 - No background AI calls
+
+> Whic can we remove for it not to consume tokens unless i talk to it
+> Ship that
+
+Interpretation: Remove the automatically generated Home AI note and refresh button, always show the existing local rule-based Coach note instead. Keep proactive alerts, mood, plan previews and debt calculations locally. Online generation remains on explicit chat input or explicit connection tests. No financial data or settings change.
+
+Status: v76.14. Full release gates passed; focused regression confirms all five repaint paths no longer request the AI note, local coach/mood remain and explicit chat still works.
+
 ## 2026-12-25 - Wallet statement bill
 
 > If i add a cycle due for a cc in settings, does it have unintended consequemces and does it log in history
