@@ -5192,6 +5192,57 @@ waitReady().then(async function (F) {
           ok(!F.planPaymentPreview(ref124,100),'savings pots excluded');
         }
       } finally { put121(old124); }
+      // ============ PART 125: current savings vs earlier pot money ============
+      console.log('\n== PART 125: Home savings tally split ==');
+      var old125 = grab121(), cy125 = F.cycleData(), start125 = cy125.start,
+          before125 = F.shiftMonth(start125,-1), after125 = F.shiftMonth(start125,1);
+      var flags125 = [st.cbDeductOpen, st.cbSaveOpen, st.cbPotsOpen, st.cbOlderSaveOpen, st.cycleMode, st.cycleOff];
+      try {
+        var mk125 = function (id, name, date, amount, extra) { return Object.assign({id:id,name:name,kind:'goal',date:date,amount:amount,overrides:{}},extra||{}); };
+        var regular125=mk125('p125','Regular pot',before125,1000,{repeat:'monthly',potAdds:{}});
+        var cap125=mk125('c125','Capped pot',before125,1000,{repeat:'monthly',goal:1500,potAdds:{}});
+        var drawn125=mk125('d125','Drawn pot',before125,1000,{repeat:'monthly',potAdds:{}});
+        var paid125=mk125('e125','Confirmed extra pot',before125,1000,{repeat:'monthly',potAdds:{}});
+        paid125.potAdds[before125]=1300; paid125.potAdds[start125]=800;
+        paid125.potAdds['x'+F.parseISO(start125).getTime().toString(36)]=200;
+        paid125.potAdds.extra=400;  // undated legacy extra is conservatively earlier
+        var skipped125=mk125('s125','Skipped pot',before125,1000,{repeat:'monthly',potAdds:{}});
+        skipped125.overrides[start125]={skip:true};
+        st.plans=[regular125,cap125,drawn125,paid125,skipped125,
+          mk125('one125','Current one-off',start125,300),mk125('older125','Past one-off',before125,250),
+          mk125('future125','Future one-off',after125,123)];
+        st.txns=[];
+        st.owed={people:[{id:'who125',name:'Synthetic',entries:[
+          {id:'draw125',d:before125,dir:'ipf',amt:1500,pot:{id:'d125',amt:1500}}
+        ]}]};
+        ok(typeof F.heroSavingSplit==='function','display-only split helper exists');
+        if (F.heroSavingSplit) {
+          var actual125=F.savingData(), proj125=F.cycleProjection('this','with',0), nextProj125=F.cycleProjection('next','with',1);
+          var split125=F.heroSavingSplit(actual125,cy125);
+          var val125=function(bucket,id) { return (bucket.items.find(function(it){ return it.p.id===id; })||{}).held||0; };
+          ok(val125(split125.current,'p125')===1000 && val125(split125.pots,'p125')===1000,'automatic adds split on cycle boundary');
+          ok(val125(split125.current,'c125')===500 && val125(split125.pots,'c125')===1000,'current contribution respects capped actual amount');
+          ok(val125(split125.current,'d125')===500 && val125(split125.pots,'d125')===0,'earlier negative balance consumes part of the new contribution');
+          ok(val125(split125.current,'e125')===1000 && val125(split125.pots,'e125')===1700,'confirmed ISO-date and timestamped extra count in current; legacy extra earlier');
+          ok(val125(split125.current,'s125')===0 && val125(split125.pots,'s125')===1000,'skipped current occurrence remains unreserved');
+          ok(val125(split125.current,'one125')===300 && val125(split125.older,'older125')===250 && val125(split125.current,'future125')===0,'one-offs distinguish current, earlier and future without mislabeling pots');
+          ok(close(split125.current.total+split125.pots.total+split125.older.total, actual125.total) && close(proj125.savingHeld,actual125.total),'groups reconcile exactly to existing held reserve');
+          st.cbDeductOpen=true;st.cbSaveOpen=false;st.cbPotsOpen=false;st.cbOlderSaveOpen=false;F.peekGo(0);
+          var h125=String(byIdStub('cycleBlock').innerHTML);
+          ok(h125.includes('id="cbSaveRow"') && h125.includes('id="cbPotsRow"') && h125.includes('id="cbOlderSaveRow"') && !h125.includes('Regular pot'),'all three rows are independently folded');
+          byIdStub('cbSaveRow').onclick();h125=String(byIdStub('cycleBlock').innerHTML);
+          ok(h125.includes('Current one-off') && !h125.includes('Skipped pot'),'Saving for expands only current reserve details');
+          byIdStub('cbPotsRow').onclick();h125=String(byIdStub('cycleBlock').innerHTML);
+          ok(h125.includes('Skipped pot') && !h125.includes('Past one-off'),'In pots expands older pot details independently');
+          byIdStub('cbOlderSaveRow').onclick();h125=String(byIdStub('cycleBlock').innerHTML);
+          ok(h125.includes('Past one-off'),'separate older one-off row expands');
+          F.peekGo(1);h125=String(byIdStub('cycleBlock').innerHTML);
+          ok(!h125.includes('id="cbPotsRow"') && close(F.cycleProjection('next','with',1).net,nextProj125.net) && close(F.cycleProjection('this','with',0).net,proj125.net),'future Peek carries old reserves once; all projections untouched');
+          st.owed.people[0].entries.push({id:'return125',d:start125,dir:'tmb',amt:1500,pot:{id:'d125',amt:1500}});
+          var repaid125=F.heroSavingSplit(F.savingData(),cy125);
+          ok(val125(repaid125.current,'d125')===1000 && val125(repaid125.pots,'d125')===1000,'repaying a draw restores earlier held pot money, not new scheduled savings');
+        }
+      } finally { put121(old125); st.cbDeductOpen=flags125[0];st.cbSaveOpen=flags125[1];st.cbPotsOpen=flags125[2];st.cbOlderSaveOpen=flags125[3];st.cycleMode=flags125[4];st.cycleOff=flags125[5]; }
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

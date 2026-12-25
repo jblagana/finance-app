@@ -1,3 +1,15 @@
+## 2026-12-25 - Split Home hero savings tally
+
+> Also the tallies in hero card, separate the saving for (this cycle) from whats already in the pot
+> Use the word pot
+> And remove this cycle from saving for
+> Remove already
+> Ship
+
+Interpretation: Separate "Saving for" (new cycle reserves) and "In pots" (earlier held pot money), independently expandable without altering total reserved savings or free cash. Keep older one-off reservations separate if applicable.
+
+Status: focused implementation complete; full Node smoke passes, including synthetic Part 125 (current, prior, capped, negative, repayment, explicit/legacy extras, one-offs, expanders and unchanged Peek). Release v76.12.
+
 ## 2026-12-25 - Excess plan payment choices
 
 > Is it fine to make excess handled the same way

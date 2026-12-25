@@ -2061,6 +2061,11 @@ def main():
           and "#addSheet .amtsub{position:relative;height:30px;margin-top:4px}" in html
           and "if (ahint && ahint.style) ahint.style.display=ref?'none':'';" in js
           and "'74.73': [" in js)
+    check("v76.12: Home partitions existing held savings into current Saving for, In pots and other prior one-offs; total reserve and future Peek unchanged",
+          "function heroSavingSplit(sd, cycle)" in js and "savingRow('cbSaveRow', 'Saving for'" in js
+          and "savingRow('cbPotsRow', 'In pots'" in js and "savingRow('cbOlderSaveRow', 'Other savings'" in js
+          and "var potsRow = byId('cbPotsRow')" in js and "PART 125: Home savings tally split" in smoke
+          and "'76.12': [" in js)
     check("v76.11: excess linked recurring payments use the same scope choices; default keeps amount unchanged without future credit",
           'id="planAdjustDefaultLabel"' in html and "Keep plan unchanged" in js
           and "Math.abs(delta) > 0.004" in js and "excess:Math.max(0,delta)" in js
