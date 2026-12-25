@@ -2061,6 +2061,10 @@ def main():
           and "#addSheet .amtsub{position:relative;height:30px;margin-top:4px}" in html
           and "if (ahint && ahint.style) ahint.style.display=ref?'none':'';" in js
           and "'74.73': [" in js)
+    check("v76.11: excess linked recurring payments use the same scope choices; default keeps amount unchanged without future credit",
+          'id="planAdjustDefaultLabel"' in html and "Keep plan unchanged" in js
+          and "Math.abs(delta) > 0.004" in js and "excess:Math.max(0,delta)" in js
+          and "default logs excess once and no future credit" in smoke and "'76.11': [" in js)
     check("v76.10: linked recurring payment mismatch supports partial, this only, or future regular amount; link/unlink explicit; payment, plan and financial metadata persist together, with combined Undo",
           'id="planAdjust" hidden' in html and 'id="planAdjust_partial" value="partial" checked' in html
           and 'id="planAdjust_this"' in html and 'id="planAdjust_following"' in html

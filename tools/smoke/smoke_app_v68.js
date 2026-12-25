@@ -5172,6 +5172,22 @@ waitReady().then(async function (F) {
           ok(st.txns.length===1 && st.txns[0].amount===4000 && F.resolveOccurrence(st.plans[0],day124).amount===4000 && F.resolveOccurrence(st.plans[0],next124).amount===4000,'Add sheet submits selected future scope and logs actual amount once');
           byIdStub('snackUndo').onclick(); await sleep(150);
           ok(st.txns.length===0 && F.resolveOccurrence(st.plans[0],day124).amount===4500 && F.resolveOccurrence(st.plans[0],next124).amount===4500,'UI Undo restores both scopes and removes only the new txn');
+          // v76.11: excess uses the same deliberate scope but default logs
+          // actual cash and never allocates the excess to another date.
+          F.payPlanChip([p124.id,day124,p124.name,4500].join('|'));
+          byIdStub('f_amount').value='5000'; F.updatePlanLinkChip();
+          ok(byIdStub('planAdjust').hidden===false && byIdStub('planAdjust_partial').checked===true && byIdStub('planAdjustDefaultLabel').textContent==='Keep plan unchanged' && byIdStub('planAdjustGap').textContent.includes('500.00'),'excess offers default keep unchanged');
+          byIdStub('addForm').onsubmit({preventDefault:function(){}});
+          await sleep(150);
+          ok(st.txns.length===1 && st.txns[0].amount===5000 && F.resolveOccurrence(st.plans[0],day124).amount===4500 && F.resolveOccurrence(st.plans[0],next124).amount===4500 && !F.findPaidTxn({}, {planId:p124.id,date:next124}), 'default logs excess once and no future credit');
+          byIdStub('snackUndo').onclick(); await sleep(150);
+          F.payPlanChip([p124.id,day124,p124.name,4500].join('|'));
+          byIdStub('f_amount').value='5000'; F.updatePlanLinkChip(); byIdStub('planAdjust_this').checked=true; byIdStub('planAdjust_this').onchange();
+          byIdStub('addForm').onsubmit({preventDefault:function(){}});
+          await sleep(150);
+          ok(st.txns.length===1 && st.txns[0].amount===5000 && F.resolveOccurrence(st.plans[0],day124).amount===5000 && F.resolveOccurrence(st.plans[0],next124).amount===4500,'excess just this date adjusts only the current bill');
+          byIdStub('snackUndo').onclick(); await sleep(150);
+          ok(st.txns.length===0 && F.resolveOccurrence(st.plans[0],day124).amount===4500,'excess adjustment Undo restores due and removes payment');
           st.plans=[Object.assign({},p124,{kind:'goal'})];st.txns=[];
           ok(!F.planPaymentPreview(ref124,100),'savings pots excluded');
         }

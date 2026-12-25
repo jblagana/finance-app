@@ -1,3 +1,10 @@
+## 2026-12-25 - Excess plan payment choices
+
+> Is it fine to make excess handled the same way
+> Ship
+
+Interpretation: Extend the approved v76.10 linked recurring expense amount decision to overpayments. Default keeps the bill unchanged and logs the actual expense (no automatic future credit); Just this one and This one and after change the actual bill amount including earlier linked payments. Same atomic save and Undo. No changes to the palette or real financial records. Synthetic excess preview regression passed, including prior payments; end-to-end Add sheet tests cover unchanged plan, one-date adjustment and Undo. Release v76.11.
+
 ## 2026-12-25 - Linked plan payment amount adjustment
 
 > Can i have it mark paid and when the add expense sheet pops up, if i type in less, theres a question that asks to edit this ine or one after, mockup first. Also that link chip thats tapped to unlink, how to make it neat wrt to the add sheet
