@@ -442,7 +442,7 @@
           if (out.indexOf(sRes) < 0) out.push(sRes);
           idx++; start = step(d, idx); guard++; continue;
         }
-        var amv = Number((eR && eR.amount != null) ? eR.amount : p.amount) || 0;
+        var amv = Number(eS && eS.onceAmount != null ? eS.onceAmount : ((eR && eR.amount != null) ? eR.amount : p.amount)) || 0;
         var nmv = (eR && eR.name != null) ? eR.name : p.name;
         var pp = findPaidTxn({ monthPrefix: today.slice(0, 7), today: today },
           { planId: p.id, date: start, name: nmv, amount: amv });
@@ -576,7 +576,7 @@
     // v75.06: the rule ('this one and after' / 'all') sets the values, an exact-date fork sits on top of it (a moved
     // date keeps the rule's amount; before, a fork without its own amount fell back to the plan's first amount)
     if (best) { if (best.name != null) res.name = best.name; if (best.amount != null) res.amount = best.amount; }
-    if (exact) { if (exact.name != null) res.name = exact.name; if (exact.amount != null) res.amount = exact.amount; }
+    if (exact) { if (exact.name != null) res.name = exact.name; if (exact.amount != null) res.amount = exact.amount; if (exact.onceAmount != null) res.amount = exact.onceAmount; }
     // v75.06: 'edited' = this date differs from what the plan is now (its current name / amount), not 'has an override':
     // after Edit plan every later date carried the new amount and every one of them said 'changed'
     var cur = planCurrent(p);
@@ -615,6 +615,48 @@
     var v = planRuleAt(p, d0);
     planCurMemo[mk] = { sig: sig, v: v };
     return v;
+  }
+  // v76.10: partial is the safe default; only an explicit scope changes
+  // the due amount. Preview uses resolved amount and prior linked payments.
+  function planPaymentPreview(ref, amount) {
+    if (!ref || !isFinite(amount) || !(amount > 0) || !planRefAlive(ref)) return null;
+    var p = planById(ref.planId);
+    if (!p || !p.repeat || isGoalPlan(p)) return null;
+    var date = String(ref.date), ro = resolveOccurrence(p, date);
+    if (!ro || ro.skip) return null;
+    var due = r2(Number(ro.amount) || 0);
+    var got = findPaidTxn({}, {planId:p.id,date:date,name:ro.name,amount:due});
+    var paid = r2(Number(got && got.amount) || 0);
+    var remaining = r2(Math.max(0,due-paid)), total = r2(paid+Number(amount));
+    var shortfall = r2(due-total);
+    if (!(shortfall > 0.004) || !(remaining > 0)) return null;
+    return {plan:p,date:date,name:ro.name,due:due,paid:paid,remaining:remaining,total:total,shortfall:shortfall};
+  }
+  function planPaymentOverride(preview, scope) {
+    if (!preview || (scope !== 'this' && scope !== 'following')) return null;
+    var p = preview.plan, date = preview.date, grid = null;
+    planGridDates(p).some(function (g) {
+      if (planDateAt(p,g) !== date) return false;
+      grid = g; return true;
+    });
+    if (!grid) return null;
+    var next = cloneObj(p), ov = next.overrides || (next.overrides = {});
+    var old = ov[grid] ? cloneObj(ov[grid]) : null;
+    var entry = Object.assign({},old || {});
+    // A date can start a recurring rule: preserve it for subsequent dates
+    // when changing just the occurrence. Keep moves, shifts and names.
+    if (scope === 'this') {
+      if (entry.applyFrom) entry.onceAmount = preview.total;
+      else { entry.amount = preview.total; delete entry.onceAmount; }
+    } else {
+      // Keep the inherited name too, or a new rule could revert a rename.
+      entry.name = preview.name;
+      entry.amount = preview.total;
+      entry.applyFrom = grid;
+      delete entry.onceAmount;
+    }
+    ov[grid] = entry;
+    return {plan:next,key:grid,before:old,after:cloneObj(entry),scope:scope};
   }
   // v75.06: payments still to make on a plan - not skipped, not fully paid (an overdue unpaid date counts), from
   // `fromISO` on when given. Every 'N of M left' reads this, so the Committed views and the sheet agree.
@@ -2794,6 +2836,48 @@
     }
     return acc; // the stored account is the funding cash/debit (pre-payoff-model rows)
   }
+  // Write the payment, due and financial metadata together so a storage
+  // error cannot leave a waived amount without its payment.
+  function persistAdjustedPayment(t, p, deleting) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve,reject) {
+        var tr = db.transaction([STORE_TX,STORE_PLANS,STORE_META],'readwrite');
+        tr.oncomplete = function () { resolve(); };
+        tr.onerror = tr.onabort = function () { reject(tr.error || new Error('Payment could not be saved')); };
+        try {
+          var ts = tr.objectStore(STORE_TX), ms = tr.objectStore(STORE_META);
+          if (deleting) ts.delete(t.id); else ts.put(touchRec(t));
+          tr.objectStore(STORE_PLANS).put(touchRec(p));
+          ms.put({key:'adj',value:state.adj});
+          ms.put({key:'adjSig',value:state.adjSig});
+          ms.put({key:'moneyLog',value:state.moneyLog});
+        } catch(err) { try { tr.abort(); } catch(e) {} reject(err); }
+      });
+    });
+  }
+  function adjustedPaymentSnapshot(p) {
+    return {plan:cloneObj(p),adj:cloneObj(state.adj),txns:state.txns.slice(),moneyLog:state.moneyLog.slice(),adjLoaded:state.adjLoaded};
+  }
+  function rollbackAdjustedPayment(p, snap) {
+    Object.keys(p).forEach(function (k) { delete p[k]; });
+    Object.assign(p,snap.plan);
+    state.adj=snap.adj; state.txns=snap.txns; state.moneyLog=snap.moneyLog; state.adjLoaded=snap.adjLoaded;
+  }
+  function undoAdjustedPayment(t, change) {
+    var p = planById(change.plan.id), current = p && p.overrides && p.overrides[change.key];
+    var row = (state.txns || []).find(function (x) { return x.id===t.id; });
+    if (!p || !row || syncStable(current)!==syncStable(change.after) || syncStable(cloneObj(row))!==syncStable(cloneObj(t))) {
+      snack('Payment or plan changed since saving. Edit them separately to avoid overwriting another change.'); return Promise.resolve(false);
+    }
+    var snap=adjustedPaymentSnapshot(p);
+    if (change.before) p.overrides[change.key]=cloneObj(change.before); else delete p.overrides[change.key];
+    state.txns=state.txns.filter(function(x){return x.id!==row.id;});
+    if (!adjEmpty()) addAdj(effAdj(row),-1);
+    state.moneyLog=state.moneyLog.filter(function(x){return x.tid!==row.id;});
+    return persistAdjustedPayment(row,p,true).then(function(){
+      syncTombAdd('t',row.id); emit(['txn','plan']); return true;
+    },function(){ rollbackAdjustedPayment(p,snap); snack('Undo failed. The payment and plan were kept.'); return false; });
+  }
   function addTxn(data, opts) {
     var id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     var t = {
@@ -2827,6 +2911,27 @@
     // "Count it"), === true forces record-only.
     var absD = data.recordOnly === false ? '' : (data.recordOnly === true ? todayISO() : txnAlreadyAbsorbed(t));
     if (absD) t.recordOnly = true;
+    var scope = opts && opts.planAdjustment;
+    if (scope && scope !== 'partial') {
+      var preview = (t.kind==='cash_out' || t.kind==='card_charge') && planPaymentPreview(t.planRef,t.amount);
+      var change = planPaymentOverride(preview,scope);
+      if (!change) return Promise.reject(new Error('The payment or plan has changed. Check the amount and try again.'));
+      var p = preview.plan, prior = adjustedPaymentSnapshot(p);
+      p.overrides=change.plan.overrides;
+      t.planRef=Object.assign({},t.planRef,{amount:preview.total});
+      state.txns.push(t); addAdj(txnAdj(t),1); state.adjLoaded=true;
+      logMoney('add',t,true);
+      return persistAdjustedPayment(t,p,false).then(function(){
+        emit(['txn','plan']);
+        if (!(opts && opts.quiet)) {
+          var msg='Added '+money(t.amount)+' · '+esc(preview.name)+' · due updated '+(scope==='this'?'for this date':'from this date');
+          if (t.recordOnly) msg += ' · recorded only (already in balance)';
+          var saved=cloneObj(t);
+          snack(msg,function(){undoAdjustedPayment(saved,change);},'add');
+        }
+        return id;
+      },function(err){rollbackAdjustedPayment(p,prior); throw err;});
+    }
     state.txns.push(t);
     addAdj(txnAdj(t), 1);
     logMoney('add', t);
@@ -3282,8 +3387,8 @@
     // the ref is restored so the chip renders its ✓ state and a re-save
     // (or a tap) can keep or break the link.
     state.planLinkRef = t.planRef ? { planId: t.planRef.planId, date: t.planRef.date, name: t.planRef.name, amount: t.planRef.amount } : null;
-    updatePlanLinkChip();
     setAddMode('spend'); // v72.41: editing an entry re-opens the sheet in Spend mode (the kind follows the entry)
+    updatePlanLinkChip();
     updateCashbackRow(); // v73.53: the mode switch above re-seeded the account — the row follows
     var ttl = byId('addSheetTitle');
     if (ttl) ttl.textContent = 'Edit entry';
@@ -3307,7 +3412,7 @@
   // v75.32 (boss: 'why is panes ledger not populating'): no numbers set up yet (a friend who uses Fin.AI
   // only for Owed) used to log NOTHING - the ledger stayed empty. The row is written anyway (e.nn: no
   // before/after line, there is no balance to move).
-  function logMoney(action, t) {
+  function logMoney(action, t, deferPersist) {
     var s = effectiveSnap();
     var nn = !s;
     s = s || {};
@@ -3351,7 +3456,7 @@
     }
     state.moneyLog.push(e);
     // v73.91: no cap — the store is INFINITE (the v73.89 durable clock made the math cap-independent); the pager pages the DOM
-    idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {});
+    if (!deferPersist) idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {});
   }
   function mlDate(ts) {
     var d = new Date(ts);
@@ -3882,6 +3987,7 @@
     if (openSheetEl && openSheetEl.id === 'addSheet') {
       exitTxnEdit();
       salaryCoveragePick = '';
+      planAdjustKey=''; planAdjustScope='partial';
     }
     if (openSheetEl && openSheetEl.id === 'liveSheet') { // v75.80: an untouched field gets its box + pencil back
       if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); } // reconChanged = the existing save check
@@ -4131,6 +4237,7 @@
       if (x && x.skip && !(y && y.skip)) return { t: 'Unskipped ' + nm + ' · ' + mdShort(k), s: '' };
       if (y && y.move && (!x || x.move !== y.move)) return { t: 'Moved ' + nm + ' · ' + mdShort(k) + ' → ' + mdShort(y.move), s: '' };
       if (x && x.move && !(y && y.move)) return { t: 'Moved ' + nm + ' back to ' + mdShort(k), s: '' };
+      if (y && y.onceAmount != null && (!x || x.onceAmount !== y.onceAmount)) return { t: 'Changed ' + nm + ' · ' + mdShort(k), s: pesoShort(x && x.onceAmount != null ? x.onceAmount : (x && x.amount != null ? x.amount : b.amount)) + ' → ' + pesoShort(y.onceAmount) };
       if (y && y.amount != null && (!x || x.amount !== y.amount)) return { t: 'Changed ' + nm + ' · ' + mdShort(k), s: pesoShort(x && x.amount != null ? x.amount : b.amount) + ' → ' + pesoShort(y.amount) };
       return { t: 'Changed ' + nm + ' · ' + mdShort(k), s: '' };
     }
@@ -6973,6 +7080,7 @@
     if (m === 'salary') { var fc = byId('f_category'); if (fc) fc.value = 'Salary'; } // v75.43: the salary chip opens on Salary
     renderSalaryCoverage();
     renderAddChips(); // v74.24 look upgrade: the chip rows follow the field swap
+    if (openSheetEl && openSheetEl.id==='addSheet') updatePlanLinkChip();
   }
   // v74.24 look upgrade: the Add sheet's chip rows mirror the (hidden) selects —
   // a tap sets the select's value and fires its change event, so every
@@ -7050,6 +7158,7 @@
   // itself. Tapping the chip links (sets the ref from the suggestion);
   // tapping a linked chip unlinks. Submitting stores the ref on the txn.
   var planLinkSug = null; // the live suggestion (null when none)
+  var planAdjustScope = 'partial', planAdjustKey = '';
   // v75.43: the "Quick sums work" hint retires once a quick sum was used (the line keeps its height)
   var QS_LS = 'fin.qs.used.v1';
   function qsSeen(raw) {
@@ -7072,33 +7181,53 @@
       note: (byId('f_note').value || '').trim()
     };
   }
-  function updatePlanLinkChip() {
-    var el = byId('planLinkChip');
-    if (!el) return;
-    var p = addFormPayload();
-    var amtOk = p.amount != null && p.amount > 0;
-    planLinkSug = amtOk ? planLinkSuggestion(p, state.plans) : null;
-    // a stale ref (the plan was deleted, or the fields moved off the
-    // occurrence) is dropped — a link that points at nothing is just junk.
-    // NOTE: the ref survives even when the fuzzy SUGGESTION no longer
-    // matches (the boss's explicit decision outranks the heuristic —
-    // editing the amount off-range must not silently break a saved link).
-    if (state.planLinkRef && !planRefAlive(state.planLinkRef)) state.planLinkRef = null;
-    var linked = !!state.planLinkRef;
-    var ahint = byId('amtHint'); // v74.73: the chip and the quick-sum hint share one line
-    if (!planLinkSug && !linked) { el.style.display = 'none'; if (ahint && ahint.style) ahint.style.display = ''; return; }
-    el.style.display = '';
-    if (ahint && ahint.style) ahint.style.display = 'none';
-    el.setAttribute('aria-pressed', linked ? 'true' : 'false');
-    if (linked) {
-      el.className = 'plchip linked';
-      el.textContent = String(state.planLinkRef.date) === 'pot'
-        ? '✓ From the ' + state.planLinkRef.name + ' pot — tap to unlink' // v74.65
-        : '✓ Linked to ' + esc(state.planLinkRef.name) + ' · ' + fmtDate(state.planLinkRef.date) + ' — tap to unlink';
-    } else {
-      el.className = 'plchip';
-      el.textContent = 'Looks like ' + esc(planLinkSug.name) + ' · ' + fmtDate(planLinkSug.date) + ' — tap to link this payment';
+  function planAdjustmentKey(preview) { return preview ? String(preview.plan.id)+'|'+preview.date+'|'+preview.total+'|'+preview.due : ''; }
+  function updatePlanAdjustment(preview) {
+    var panel=byId('planAdjust'), sub=byId('addSubmit'), form=byId('addForm');
+    if (!panel) return;
+    var key=planAdjustmentKey(preview);
+    if (key!==planAdjustKey) { planAdjustKey=key; planAdjustScope='partial'; }
+    panel.hidden=!preview;
+    if (form && form.classList) form.classList.toggle('plan-adjusting',!!preview);
+    if (preview) {
+      byId('planAdjustGap').textContent=money(preview.shortfall)+' less than the amount due';
+      byId('planAdjustPartialText').textContent='Keep '+money(preview.shortfall)+' due';
+      byId('planAdjustThisText').textContent='Set '+fmtDate(preview.date)+' to '+money(preview.total)+'; later payments unchanged';
+      byId('planAdjustAfterText').textContent='Set this and future regular payments to '+money(preview.total);
     }
+    ['partial','this','following'].forEach(function(scope){
+      var radio=byId('planAdjust_'+scope);
+      if (radio) radio.checked=planAdjustScope===scope;
+    });
+    if (sub && !editingTxn && addMode==='spend') sub.textContent=preview && planAdjustScope!=='partial' ? 'Save payment + update plan' : 'Add expense';
+  }
+  function updatePlanLinkChip() {
+    var el = byId('planLinkChip'), row=byId('planLinkRow');
+    if (!el || !row) return;
+    var payload=addFormPayload();
+    var eligible=addMode==='spend' && (!editingTxn || editingTxn.kind==='cash_out' || editingTxn.kind==='card_charge');
+    var amtOk=payload.amount!=null && payload.amount>0;
+    planLinkSug=eligible && amtOk ? planLinkSuggestion(payload,state.plans) : null;
+    if (state.planLinkRef && (!eligible || !planRefAlive(state.planLinkRef))) state.planLinkRef=null;
+    var linked=!!state.planLinkRef, ref=state.planLinkRef || planLinkSug;
+    var ahint=byId('amtHint'), slot=byId('planLinkSlot');
+    row.hidden=!ref;
+    if (slot && slot.classList) slot.classList.toggle('has-link',!!ref);
+    if (ahint && ahint.style) ahint.style.display=ref?'none':'';
+    if (!ref) { updatePlanAdjustment(null); return; }
+    row.className='pl-linkrow'+(linked?' linked':'');
+    el.className='plchip'+(linked?' linked':'');
+    el.setAttribute('aria-pressed',linked?'true':'false');
+    el.textContent=linked?'Unlink':'Link';
+    var pot=String(ref.date)==='pot', plan=planById(ref.planId), ro=!pot && plan && resolveOccurrence(plan,String(ref.date));
+    var name=ro && ro.name || ref.name;
+    byId('planLinkName').textContent=name || 'Plan';
+    var due=ro ? Number(ro.amount)||0 : Number(ref.amount)||0;
+    var paid=(!pot && linked && plan) ? findPaidTxn({}, {planId:plan.id,date:ref.date,name:name,amount:due}) : null;
+    var left=r2(Math.max(0,due-(Number(paid && paid.amount)||0)));
+    byId('planLinkMeta').textContent=pot ? (linked?'Linked savings pot':'Suggested savings pot') :
+      (linked?'Linked plan':'Suggested plan')+' · '+fmtDate(ref.date)+' · '+money(left)+' due';
+    updatePlanAdjustment(linked && !editingTxn ? planPaymentPreview(ref,payload.amount) : null);
   }
   // v73.19: the row-chip attr (the payload packed the v73.18 way) —
   // prepay: amount|date|day|card (card = that card's name, empty for the
@@ -15648,12 +15777,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.09, live: new Date(2026, 11, 23, 22, 10) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.10, live: new Date(2026, 11, 25, 19, 58) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.10': ['Linked recurring payments below the due now offer partial payment, just this one, or this one and after. The cleaner plan row has its own Link or Unlink button. Changes are saved with the payment and can be undone together.'],
     '76.09': ['Peek now deducts only projected Food spending, using your Food budget or the average Food spending per logged day. Other spending and current balances are unchanged.'],
     '76.08': ['Savings pots now show negative balances instead of hiding shortfalls. Owed payback previews explain how much covers a shortfall and how much is newly held. No balances or records are changed by the update.'],
     '76.07': ['The Home dues alert only counts payments due within three days or already overdue. Coach still shows the full list.'],
@@ -17688,6 +17818,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     planOccurrences: planOccurrences, // v73.1: the occurrence math (weekly/annual; v73.14: daily + count; v73.41: grid + date-override resolver)
     planGridDates: planGridDates, // v73.41: the raw template grid (the resolver's anchor — the smoke drives it)
     planDateAt: planDateAt, // v73.41: grid date -> resolved date (move/shift overrides)
+    planPaymentPreview: planPaymentPreview, planPaymentOverride: planPaymentOverride, undoAdjustedPayment: undoAdjustedPayment, updatePlanLinkChip: updatePlanLinkChip,
     resolveOccurrence: resolveOccurrence, // v73.14: the 3-scope override resolver (pure — the smoke drives it); v73.41: maps resolved dates back to grid overrides
     savePlanOccurrence: savePlanOccurrence, // v73.41: the edit sheet's save (the smoke drives the real date-edit path)
     setPlanEditCtx: function (c) { planEditCtx = c; }, // v73.41: the smoke seeds the edit context
@@ -18165,7 +18296,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       // v74.54 (stress test #6): a double tap saves ONCE
       if (addBusy) return;
       addBusy = true;
-      var done = editId ? saveTxnEdit(editId, payload) : addTxn(payload);
+      var pendingAdjust = !editId && planAdjustScope!=='partial' && (kind==='cash_out' || kind==='card_charge') && planPaymentPreview(payload.planRef,amount);
+      if (planAdjustScope!=='partial' && !editId && (!pendingAdjust || planAdjustmentKey(pendingAdjust)!==planAdjustKey)) { addBusy=false; updatePlanLinkChip(); alert('The planned amount changed. Review the payment again.'); return; }
+      var done = editId ? saveTxnEdit(editId, payload) : addTxn(payload,pendingAdjust?{planAdjustment:planAdjustScope}:undefined);
       // v75.43: editing one leg of a move carries the amount, date and note to the other leg
       if (xMate) done = done.then(function () {
         return saveTxnEdit(xMate.id, { date: payload.date, account: xMate.account, kind: xMate.kind, category: xMate.category,
@@ -18186,7 +18319,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         // top of the list; the "Added …" snackbar (with Undo) confirms the add.
         closeSheets();
         setTab('ledger');
-      });
+      }, function (err) { alert(err && err.message ? err.message : 'Could not save payment. Please try again.'); });
     };
 
     // v73.15: the add form moved into #planSheet — the one-line trigger
@@ -18331,15 +18464,14 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (salaryCoverageEl) salaryCoverageEl.addEventListener('change', function () { salaryCoveragePick = salaryCoverageEl.value; });
     var plc = byId('planLinkChip');
     if (plc) plc.onclick = function () {
-      if (state.planLinkRef && planLinkSug &&
-          String(state.planLinkRef.planId) === String(planLinkSug.planId) &&
-          String(state.planLinkRef.date) === String(planLinkSug.date)) {
-        state.planLinkRef = null; // linked -> tap unlinks
-      } else {
-        state.planLinkRef = planLinkSug ? { planId: planLinkSug.planId, date: planLinkSug.date, name: planLinkSug.name, amount: planLinkSug.amount } : null;
-      }
-      updatePlanLinkChip();
+      if (state.planLinkRef) state.planLinkRef=null;
+      else state.planLinkRef=planLinkSug ? Object.assign({},planLinkSug) : null;
+      planAdjustKey=''; planAdjustScope='partial'; updatePlanLinkChip();
     };
+    ['partial','this','following'].forEach(function(scope){
+      var radio=byId('planAdjust_'+scope);
+      if (radio) radio.onchange=function(){if (!radio.checked) return; planAdjustScope=scope; updatePlanLinkChip();};
+    });
     var mlf = byId('mlFilter');
     if (mlf) mlf.onchange = function () { mlFilterCat = mlf.value; mlShownCount = ML_PAGE; renderMoneyLog(); };
     var mlfM = byId('mlFilterM'); // v73.70: the payment-method filter
@@ -18351,7 +18483,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
 
     wireTestSpend(); tsResetResting(); // v74.00: the "Test a spend" row under the cycle strip (static markup, events wired once)
     var ab = byId('addBtn');
-    if (ab) ab.onclick = function () { setAddMode('spend'); openSheet('addSheet'); };
+    if (ab) ab.onclick = function () { state.planLinkRef=null; planAdjustKey=''; planAdjustScope='partial'; setAddMode('spend'); openSheet('addSheet'); updatePlanLinkChip(); };
     qsHint(); // v75.43 // v72.41: a fresh Add opens in Spend mode
     // v72.41: the Add sheet's direction toggle (Spend / Pay card) — v73.8: + Money in
     var amS = byId('addModeSpend'), amP = byId('addModePrepay'), amM = byId('addModeMoneyin');
