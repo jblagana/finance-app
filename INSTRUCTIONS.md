@@ -1,3 +1,12 @@
+## 2026-12-26 - Coach dismissible suggestions (B)
+
+> Make those yellow highlights jn coach note swipable to the left to clear
+> Ship all
+
+Interpretation: Approved B. Noncritical ungrouped yellow recommendations can be swiped left or dismissed using an accessible control, with Undo. Dismissal lasts the current salary cycle, survives reopen, and never changes money, payment controls, critical warnings, or alert calculation.
+
+Status: v76.22; focused synthetic swipe, cycle dismissal, Undo and protected-row tests plus full release gates passed.
+
 ## 2026-12-26 - Coach chat readability (A)
 
 > Make chatbot messages easier to read, and my bubble stretched only to the lenght of the message, not the entire chatbox width

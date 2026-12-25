@@ -1532,6 +1532,20 @@ button.plchip{border-radius:11px;min-height:44px}
 .grp-body .dig.bad{box-shadow:inset 3px 0 0 var(--bad)}
 .dig.info .dg-tag,.grp-body .dig.info .dg-tag{color:var(--info)}
 .grp-body .dig.warn .dg-tag{color:var(--warn)}
+/* Dismiss only voluntary, ungrouped yellow Coach suggestions. Native
+   sibling controls stay independently clickable, with vertical scrolling. */
+.dig-swipe{position:relative;overflow:hidden;border-radius:12px;margin-top:8px;touch-action:pan-y}
+.dig-swipe>.dig{position:relative;z-index:1;margin-top:0;width:calc(100% - 44px);min-width:0;border-radius:12px 0 0 12px;touch-action:pan-y;transition:transform .15s ease}
+.dig-swipe.swiping>.dig{transition:none}
+.dig-swipe>.dig .dg-r{white-space:normal;max-width:36%;text-align:right;overflow-wrap:anywhere}
+.dig-swipe .dig-dismiss{position:absolute;top:0;right:0;bottom:0;width:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:0;background:var(--warnSoft);color:var(--mut);font:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-direction:column;touch-action:pan-y}
+.dig-swipe .dig-dismiss span{font-size:22px;line-height:1}
+.dig-swipe .dig-dismiss small{font-size:11px;display:none}
+.dig-swipe .dig-dismiss:focus-visible{outline:2px solid var(--warn);outline-offset:-3px}
+.dig-swipe.swiping .dig-dismiss{width:100%;align-items:flex-end;padding-right:12px;background:var(--badSoft);color:var(--ink);gap:4px}
+.dig-swipe.swiping .dig-dismiss small{display:block}
+@media(prefers-reduced-motion:reduce){.dig-swipe>.dig{transition:none}}
+
 .grp-body .dig.bad .dg-tag{color:var(--bad)}
 .rowchip.info{background:var(--info);color:#06142B;border:0}
 .dig.next .dg-tag{color:var(--mut)}
