@@ -13700,16 +13700,23 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
           '<button type="button" class="act ghost" data-cn-copy="' + esc(p.id) + '">Copy link</button></div>') +
         '<div class="cn-acts"><button type="button" class="act ghost" data-cn-cancel="' + esc(p.id) + '">' + (expired ? 'Start over' : 'Cancel invite') + '</button></div>';
     }
-    var rows = '<div class="cn-kv"><span>Status</span><b class="' + (c.st === 'linked' ? 'pos' : 'neg') + '">' + (c.st === 'linked' ? 'linked' : 'disconnected') + '</b></div>' +
-      '<div class="cn-kv"><span>' + nm + ' sees</span><span>only entries between you two, from ' + esc(fmtDate(String(c.at || '').slice(0, 10)) || 'the link') + ' on</span></div>' +
-      '<div class="cn-kv"><span>Stays private</span><span>your share, accounts, other people, balances</span></div>' +
-      (c.seen ? '<div class="cn-kv"><span>Last checked</span><span>' + esc(new Date(c.seen).toLocaleString()) + '</span></div>' : '') +
-      (c.err ? '<div class="cn-kv"><span>Problem</span><span class="neg">' + esc(c.err) + '</span></div>' : '') +
-      ((c.out || []).length ? '<div class="cn-kv"><span>Not sent yet</span><span>' + c.out.length + ' (sends when online)</span></div>' : '');
-    return rows + '<div class="cn-acts">' +
-      (c.st === 'linked' ? '<button type="button" class="act" data-cn-sync="' + esc(p.id) + '">Check now</button>' : '') +
-      '<button type="button" class="act ghost" data-cn-unlink="' + esc(p.id) + '">' + (c.st === 'linked' ? 'Disconnect' : 'Remove link') + '</button></div>' +
-      '<p class="note" style="margin:10px 0 0">Disconnecting keeps every entry in both books; new ones stop being shared.</p>';
+    var linked = c.st === 'linked', unsent = (c.out || []).length;
+    var since = fmtDate(String(c.at || '').slice(0, 10));
+    return '<p class="cn-manage-person">' + nm + '</p>' +
+      '<div class="cn-manage-card"><b class="cn-manage-status ' + (linked ? 'pos' : 'neg') + '">' + (linked ? 'Linked' : 'Disconnected') + '</b>' +
+      (unsent ? '<div class="cn-manage-out cn-w">' + unsent + (unsent === 1 ? ' update' : ' updates') + ' not sent</div>' +
+        (linked ? '<div class="cn-manage-meta">Retries when online</div>' : '') :
+        (linked ? '<div class="cn-manage-meta">No updates waiting to send</div>' : '')) +
+      '<div class="cn-manage-meta">' + (c.seen ? 'Last checked · ' + esc(new Date(c.seen).toLocaleString()) : 'Not checked yet') + '</div>' +
+      (c.err ? '<div class="cn-manage-meta cn-no">Problem · ' + esc(c.err) + '</div>' : '') +
+      (linked ? '<div class="cn-acts"><button type="button" class="act" data-cn-sync="' + esc(p.id) + '">Check now</button></div>' : '') + '</div>' +
+      '<h3 class="cn-manage-label">Sharing &amp; privacy</h3>' +
+      '<div class="cn-manage-card cn-manage-privacy"><div><span>' + (linked ? 'Shared' : 'Previously shared') + '</span><div>Only entries between you two, ' +
+        (since ? 'from ' + esc(since) + ' on' : 'since linking') + '.</div></div>' +
+      '<div><span>Private</span><div>Your share, accounts, other people, balances.</div></div></div>' +
+      '<h3 class="cn-manage-label">Manage</h3>' +
+      '<div class="cn-manage-card cn-manage-danger"><div class="cn-acts"><button type="button" class="act ghost bad" data-cn-unlink="' + esc(p.id) + '">' +
+      (linked ? 'Disconnect' : 'Remove link') + '</button></div><p class="cn-manage-meta">Keeps existing entries in both books; stops future sharing.</p></div>';
   }
   function connOpenSheet(pid) {
     var p = connFind(pid); if (!p) return;
@@ -13717,7 +13724,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (!t || !b) return;
     connSheetPid = pid;
     if (p.conn) {
-      t.textContent = p.conn.st === 'invited' ? 'Connect with ' + p.name : p.name + ' · connection';
+      t.textContent = p.conn.st === 'invited' ? 'Connect with ' + p.name : 'Manage link';
       b.innerHTML = connStatusHTML(p);
     } else {
       t.textContent = 'Connect with ' + p.name;
@@ -15987,12 +15994,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.17, live: new Date(2026, 11, 25, 23, 28) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.18, live: new Date(2026, 11, 25, 23, 41) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.18': ['Owed Manage link now puts connection status, unsent updates, last check and Check now first. Sharing privacy and disconnect are separate. Sync behavior and confirmation are unchanged.'],
     '76.17': ['Savings pot details are more compact: grouped repayments, a clear next top-up, the latest four history entries with expandable older entries, and plan actions in the overflow menu. Balances and accounting rules are unchanged.'],
     '76.16': ['Committed → Saving for now shows savings pots as tappable two-column tiles with solid piggy-bank glyphs, balances and progress. Open a pot for its existing actions and history. One-off savings, auto top-ups, and reserve calculations are unchanged.'],
     '76.15': ['Restoring a History item now offers Undo. Undo reverses only that restoration while the book is unchanged; newer financial changes block a stale Undo. Deleted transfers keep both legs for safe restoration.'],

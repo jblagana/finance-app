@@ -1,3 +1,12 @@
+## 2026-12-25 - Owed manage-link status-first layout (D)
+
+> Also scan for unnecesary verbosity in the app or futile statements or stale parts etc, lets aim for easy to navigate app. Show me mockups of proposals
+> Ship abd
+
+Interpretation: Approved D. Owed Manage link puts connection state, unsent updates, last checked, errors and Check now first, groups shared/private information, and separates disconnect with the existing confirmation. Preserve invite, expired, disconnected and active actions, all sync behavior and private financial data. C excluded.
+
+Status: v76.18. Full release gates and synthetic linked/pending/error/invite/disconnected rendering checks passed. No changes to sync, confirmations or financial records.
+
 ## 2026-12-25 - Compact savings pot detail
 
 > Propose mockups to tidy this
