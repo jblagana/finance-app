@@ -477,6 +477,25 @@
     return '';
   }
 
+  // Only trim an explicitly recognized payment suffix from the lookup key;
+  // the original expense note remains untouched. No substring matching, and
+  // the account disambiguation flow remains authoritative.
+  function merchantLookupAlias(what, fa) {
+    if (!what || !fa || fa.ambiguous) return null;
+    var names = fa.exact ? [fa.exact.name] : [];
+    names = names.concat(['credit card', 'debit card', 'cash', 'cc']);
+    names.sort(function(a,b){return b.length-a.length;});
+    for (var i = 0; i < names.length; i++) {
+      var suffix = String(names[i] || '').trim().toLowerCase();
+      if (!suffix) continue;
+      var text = String(what).trim();
+      if (!text.toLowerCase().endsWith(' ' + suffix)) continue;
+      var rest = text.slice(0, -(suffix.length+1)).replace(/\s+(?:paid\s+)?(?:with|via|using|by|on|from|through)$/i, '').trim();
+      if (rest) return rest;
+    }
+    return null;
+  }
+
   // ---------- reply building blocks (reuse the app's tile styling) ----------
   function block(title, inner, verdict, cls) {
     var h = '<div class="c-block"><div class="c-t">' + esc(title) + '</div>';
@@ -2497,8 +2516,8 @@
       // txns) is consulted after stored budget names and before Unsorted — and
       // only for categories that still exist in Your numbers.
       var learnedCat = (typeof window !== 'undefined' && window.FinApp && window.FinApp.merchantCatFor)
-        ? window.FinApp.merchantCatFor(whatW) : null;
-      if (learnedCat && !(ctx.base.budgets && ctx.base.budgets[learnedCat])) learnedCat = null;
+        ? window.FinApp.merchantCatFor(whatW, merchantLookupAlias(whatW, fa)) : null;
+      if (learnedCat && !(ctx.base.budgets && Object.prototype.hasOwnProperty.call(ctx.base.budgets, learnedCat))) learnedCat = null;
       return {
         date: dm ? dm.iso : null,
         amt: am ? am.amt : null,
