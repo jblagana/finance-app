@@ -164,6 +164,7 @@ $preflight = @(
   (Join-Path $repo "tools\test_worker.mjs"),
   (Join-Path $repo "tools\test_ai_timeout.js"),
   (Join-Path $repo "tools\test_pot_detail_compact.js"),
+  (Join-Path $repo "tools\test_owed_manage_link.js"),
   (Join-Path $repo "worker\worker.js"),
   (Join-Path $root "check_site.py"),
   (Join-Path $root "test_chat_parser.py")
@@ -218,6 +219,10 @@ Gate "coach client: node tools\test_ai_timeout.js" {
 
 Gate "pot detail: node tools\test_pot_detail_compact.js" {
   Set-Location $repo; node tools\test_pot_detail_compact.js
+}
+
+Gate "owed manage link: node tools\test_owed_manage_link.js" {
+  Set-Location $repo; node tools\test_owed_manage_link.js
 }
 
 Write-Host ""
