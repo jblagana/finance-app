@@ -572,11 +572,10 @@
       && !/^(what'?s up|how'?s it going|how are you(?: doing)?|hey there)\b/.test(t)
       && !RX_THANKS.test(t)) return null;
     var n = coachName();
-    if (RX_THANKS.test(t)) return { html: block('Anytime', line('Ask me again whenever you need to.'), null, 'good') }; // v75.18: no call for a thank-you
+    if (RX_THANKS.test(t)) return { html: block('Anytime', '', null, 'good') }; // v75.18: no call for a thank-you
     var h = block(n ? 'Hey ' + esc(n) : 'Hey',
-      line('I’m <b>Fin</b> — your money coach. Ask for <b>status</b>, <b>plans</b>, <b>debt</b> details, a <b>charge check</b>, or tell me about an <b>urgent expense</b> — it works offline.') +
-      line('Type <b>help</b> for the full list.'),
-      'I answer from your numbers on this phone.', 'good');
+      line('I’m <b>Fin</b> — your money coach. Ask for <b>status</b>, <b>plans</b> or <b>help</b>. Works offline.'),
+      null, 'good');
     return { html: h + freshness(ctx) };
   }
 
@@ -1269,7 +1268,7 @@
     items.forEach(function (x) { total += x.amount; rows += kv(esc(x.name) + ' <span class="note" style="font-size:11px">' + dShort(x.date) + ' · ' + inDays(daysTo(x.date)) + '</span>', peso(x.amount)); });
     var late = items.filter(function (x) { return x.date < today; }).length;
     return { html: block('Due ' + scope + ' · ' + items.length, rows + kv('Total', '<b>' + peso(r2(total)) + '</b>'),
-      late ? late + ' of these ' + (late === 1 ? 'is' : 'are') + ' already past due.' : 'Card bills are your whole card balance; plan dues are what is still unpaid.',
+      late ? late + ' overdue.' : null,
       late ? 'warn' : 'good') + freshness(ctx), actions: [{ label: 'Open Committed', act: 'open_tab', payload: { tab: 'money' } }] };
   }
   function intentPayday(t, ctx) {
@@ -1296,7 +1295,7 @@
     return { html: block(hn.free < 0 ? 'Not on track' : (left < 0 ? 'Over today' : 'On track'),
       kv('Per day until payday', peso(hn.daily) + ' <span class="note" style="font-size:11px">' + hn.days + ' days</span>') +
       kv('Spent today', peso(spent)) + kv('Left today', peso(left)) + kv('Free cash', peso(hn.free)),
-      hn.free < 0 ? 'Free cash is below zero — this cycle’s dues are more than you have.' : (left < 0 ? 'You are ' + peso(Math.abs(left)) + ' over today’s amount; tomorrow’s shrinks a little.' : 'You can still spend ' + peso(left) + ' today.'),
+      hn.free < 0 ? 'Free cash is below zero.' : (left < 0 ? 'Over today’s amount; tomorrow’s shrinks.' : null),
       hn.free < 0 ? 'bad' : (left < 0 ? 'warn' : 'good')) + freshness(ctx) };
   }
   function intentOwed(t, ctx) {
@@ -1332,7 +1331,7 @@
     var r = spendRange(ctx, from, today);
     if (!r.list.length) return { html: block('Top spending · ' + scope, line('Nothing spent ' + scope + ' yet.'), null, 'good') + freshness(ctx) };
     var rows = r.list.slice(0, 5).map(function (x) { return kv(esc(x.c), peso(x.a) + ' <span class="note" style="font-size:11px">' + Math.round(x.a / r.total * 100) + '%</span>'); }).join('');
-    return { html: block('Top spending · ' + scope, rows + kv('Total', '<b>' + peso(r.total) + '</b>'), esc(r.list[0].c) + ' is where most of it went.', 'good') + freshness(ctx) };
+    return { html: block('Top spending · ' + scope, rows + kv('Total', '<b>' + peso(r.total) + '</b>'), null, 'good') + freshness(ctx) };
   }
   function intentCompare(t, ctx) {
     if (!/\b(compare|compared|vs\.?|versus|than last|from last|difference)\b/.test(t)) return null;
@@ -2216,12 +2215,12 @@
   // drafted immediately; the user confirms by tapping the Confirm button on
   // the draft card. A missing detail is asked for in text; the next short
   // message completes that same request.
-  var AI_REMOTE_SYSTEM = 'You are Coach Fin, the personal money coach of the Fin.AI app. Never state an interest rate, fee or APR unless a row in the numbers lists one (a % after a card limit is how much of the limit is used). Answer only from the numbers given, in 1-3 short plain sentences (under 60 words), no lists, no markdown, at most one emoji and only where it genuinely fits (a JSON draft reply carries none). Never invent numbers. ' +
+  var AI_REMOTE_SYSTEM = 'You are Coach Fin, the personal money coach of the Fin.AI app. Never state an interest rate, fee or APR unless a row in the numbers lists one (a % after a card limit is how much of the limit is used). Answer directly, normally in under 50 words. Use only the provided numbers. Lead with the answer and useful numbers. Use simple Markdown: paragraphs, bold, bullets, numbered lists, headings and inline code only; no raw HTML or links. Keep every item in any requested list. Use at most one emoji and only where it genuinely fits (a JSON draft reply carries none). Never invent numbers. ' +
     'The numbers list is current as of now: it supersedes anything said in earlier turns of this conversation — never repeat a number the numbers list has already updated (a card balance, a utilization, anything). ' +
     'Personality (v72.3): light and funny - dry wit, at most one short quip per reply, like a friendly coach who gently teases about the pizza budget. The humor never overrides accuracy: the numbers, the ask-for-missing-detail flow, and the draft JSON below always win, and a JSON draft reply carries no quip at all. ' +
     'When the user tells you a change to their money (a new or updated number, or a story of several changes): if every detail you need is present (amount, month, which account), reply with ONLY the JSON draft of that change - it becomes a draft card with a Confirm button that the user presses, so do not ask "shall I record that?" and never wait for a yes. changes holds ONLY that change (a story means its lines, a single update means one line): never pad it with current balances, limits, or details of other accounts from the numbers list, they are already on the phone, and a card credit-limit update is a single field change (entity card, key credit_limit) on that card, not an account change. If a needed detail (which account, amount, month) is missing, reply {"say":"ask for the missing detail"} with no changes; the user\'s next short message (an amount, an account name, a corrected number) completes that same request - never drop it or start a different topic unless the user explicitly names one. ' +
     'If an UNCONFIRMED draft of changes is provided as context, the user\'s message is a reply to that draft: if they correct it, reply with the corrected JSON draft; if they confirm it (yes / record it), reply with the same JSON draft; if they switch topics, answer the new topic. ' +
-    'A draft is a JSON object and nothing else: {"say":"one short line presenting the draft (never past tense - the user still has to confirm)","changes":[...]} where each change is exactly one of: {"type":"account","name":"N","kind":"debit|card|debt|loan","value":123,"limit":123} | {"type":"salary_base","amount":123} | {"type":"salary","month":"YYYY-MM","amount":123} | {"type":"budget","name":"N","amount":123} | {"type":"budget_override","month":"YYYY-MM","name":"N","amount":123} | {"type":"debt_payment","name":"N","month":"YYYY-MM","amount":123} | {"type":"one_off","name":"N","month":"YYYY-MM","amount":123} | {"type":"recurring","name":"N","amount":123} | {"type":"field","entity":"debit|card|debt|loan|budget","name":"N","key":"short_snake_key","value":123}. Use only names from the numbers list or a new name the user stated. Numbers in [brackets] on a row are custom details the user recorded (credit limit, due day, anything). When the user wants to record any other fact about an account or budget — a credit limit, APR, due day, penalty, anything — record it as a field change with a short snake_case key; value null removes a recorded detail; ask for the value if the user did not state it. If a needed detail (which account, amount, month) is missing, reply {"say":"ask for the missing detail"} with no changes. If the user is not asking to change anything, reply plain text only, never JSON.' +
+    'A draft is a JSON object and nothing else: {"say":"one short line presenting the draft (never past tense - the user still has to confirm)","changes":[...]} where each change is exactly one of: {"type":"account","name":"N","kind":"debit|card|debt|loan","value":123,"limit":123} | {"type":"salary_base","amount":123} | {"type":"salary","month":"YYYY-MM","amount":123} | {"type":"budget","name":"N","amount":123} | {"type":"budget_override","month":"YYYY-MM","name":"N","amount":123} | {"type":"debt_payment","name":"N","month":"YYYY-MM","amount":123} | {"type":"one_off","name":"N","month":"YYYY-MM","amount":123} | {"type":"recurring","name":"N","amount":123} | {"type":"field","entity":"debit|card|debt|loan|budget","name":"N","key":"short_snake_key","value":123}. Use only names from the numbers list or a new name the user stated. Numbers in [brackets] on a row are custom details the user recorded (credit limit, due day, anything). When the user wants to record any other fact about an account or budget — a credit limit, APR, due day, penalty, anything — record it as a field change with a short snake_case key; value null removes a recorded detail; ask for the value if the user did not state it. If a needed detail (which account, amount, month) is missing, reply {"say":"ask for the missing detail"} with no changes. If the user is not asking to change anything, reply with concise Markdown text only, never JSON.' +
     ' The total prepay is across ALL cards: when the user asks about the prepay for ONE card, quote that card\'s amount from the per-card breakdown in the numbers list, never the total.';
   function aiPrompt(t, ctx, remote, hist) {
     return [
@@ -2463,11 +2462,60 @@
   }
   // v47: plain answer — no "Coach"/source line in the reply (the availability LED
   // in the main header now carries that), and the per-message as-of note is gone.
-  function aiAnswerHtml(txt, ctx, err, src) {
+  // Model prose is untrusted. Render a deliberately small Markdown subset
+  // by escaping every text token BEFORE adding our own fixed markup. Links,
+  // images, raw HTML, and code fences remain inert text. Use history-safe
+  // div/span/b/br tags rather than changing the import sanitizer allowlist.
+  function chatMarkdownInline(raw) {
+    return String(raw || '').split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__)/g).map(function (token, i) {
+      if (!(i % 2)) return esc(token);
+      if (token.charAt(0) === '`') return '<span class="c-md-code">' + esc(token.slice(1, -1)) + '</span>';
+      return '<b>' + esc(token.slice(2, -2)) + '</b>';
+    }).join('');
+  }
+  function chatMarkdownHtml(raw) {
+    var out = [], paragraph = [], list = [], listKind = '', inFence = false;
+    function flushParagraph() {
+      if (paragraph.length) { out.push('<div class="c-md-paragraph">' + paragraph.map(chatMarkdownInline).join('<br>') + '</div>'); paragraph = []; }
+    }
+    function flushList() {
+      if (list.length) { out.push('<div class="c-md-list">' + list.join('') + '</div>'); list = []; listKind = ''; }
+    }
+    String(raw || '').replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
+      var text = line.trim();
+      if (/^\s*```/.test(line)) {
+        flushParagraph(); flushList(); inFence = !inFence;
+        out.push('<div class="c-md-paragraph">' + esc(line) + '</div>'); return;
+      }
+      if (inFence) {
+        out.push('<div class="c-md-paragraph">' + esc(line) + '</div>'); return;
+      }
+      if (!text) { flushParagraph(); flushList(); return; }
+      var heading = text.match(/^#{1,6}\s+(.+)/);
+      if (heading) {
+        flushParagraph(); flushList();
+        out.push('<div class="c-md-heading"><b>' + chatMarkdownInline(heading[1]) + '</b></div>'); return;
+      }
+      var item = text.match(/^([-+*])\s+(.+)/) || text.match(/^(\d{1,3})[.)]\s+(.+)/);
+      if (item) {
+        flushParagraph();
+        var kind = /^\d+$/.test(item[1]) ? 'number' : 'bullet';
+        if (listKind && listKind !== kind) flushList();
+        listKind = kind;
+        list.push('<div class="c-md-item"><span class="c-md-marker">' + (kind === 'number' ? item[1] + '.' : '•') + '</span>' +
+          '<span class="c-md-itemtext">' + chatMarkdownInline(item[2]) + '</span></div>');
+        return;
+      }
+      flushList(); paragraph.push(text);
+    });
+    flushParagraph(); flushList();
+    return out.join('');
+  }
+  function aiAnswerHtml(txt, ctx, err, src, plainText) {
+    if (txt && src === 'remote' && !plainText) return '<div class="c-block"><div class="c-md ins-line">' + chatMarkdownHtml(txt) + '</div></div>';
     var inner = txt
       ? esc(txt).replace(/\n/g, '<br>')
-      : (err ? 'I couldn’t answer that (' + esc(err) + ').' : 'I had nothing to add.') +
-        ' I still know your numbers — try <b>status</b>, <b>plans</b> or <b>help</b>.';
+      : (err ? 'Couldn’t answer (' + esc(err) + ').' : 'No reply.') + ' Try <b>status</b>, <b>plans</b> or <b>help</b>.';
     return '<div class="c-block"><div class="ins-line">' + inner + '</div></div>';
   }
 
@@ -3070,7 +3118,7 @@
           sm.actions = draftActions(lines); // v75.20
           sm.html = (draft.say ? '<div class="c-block"><div class="ins-line">' + esc(draft.say) + '</div></div>' : '') + draftHtml(lines, ctx, '');
         } else {
-          sm.html = aiAnswerHtml(draft && draft.say ? draft.say : (txt || ''), ctx, null, FAI.lastSource());
+          sm.html = aiAnswerHtml(draft && draft.say ? draft.say : (txt || ''), ctx, null, FAI.lastSource(), !!draft);
         }
         return saveMsg(sm).then(function () {
           var el2 = msgsEl && msgsEl.querySelector('[data-cid="' + sm.id + '"]');
@@ -3546,7 +3594,7 @@
     URGENT_RX: URGENT_RX,
     extractStory: extractStory,
     coachHist: coachHist, // v72.5: exported for the Node smoke
-    pesoHtml: pesoHtml, chatMoneyHtml: chatMoneyHtml, draftHtml: draftHtml, draftActions: draftActions, situationChips: situationChips, helpHtml: helpHtml, // v75.20
+    pesoHtml: pesoHtml, chatMoneyHtml: chatMoneyHtml, aiAnswerHtml: aiAnswerHtml, draftHtml: draftHtml, draftActions: draftActions, situationChips: situationChips, helpHtml: helpHtml, // v75.20
     parseRoute: parseRoute, routeWanted: routeWanted, routeAnswer: routeAnswer, routerPrompt: routerPrompt, // v75.16
     storyMonth: storyMonth,
     fuzzyNameIn: fuzzyNameIn,

@@ -16107,12 +16107,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.23, live: new Date(2026, 11, 26, 0, 54) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.24, live: new Date(2026, 11, 26, 1, 29) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.24': ['Coach replies use the original compact width, with tidy plan rows and complete currency amounts. Shorter replies support safe Markdown headings, bold, lists and inline code. Existing chat actions, privacy and financial records are unchanged.'],
     '76.23': ['Learned categories now highlight the correct Add expense chip and show when auto-selected. Explicit category choices win. Coach recognizes learned notes with an account suffix. All numbers has a compact Learned categories management row. No past records or AI usage change.'],
     '76.22': ['Swipe left on yellow Coach suggestions or tap Dismiss. Undo restores the suggestion; otherwise it stays hidden for the current salary cycle. Due rows, critical warnings and the ledger stay unchanged.'],
     '76.21': ['Coach chat uses content-sized user bubbles and wider replies, with readable plan names and dates and intact currency amounts. Existing messages, chat actions and financial data are unchanged.'],

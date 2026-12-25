@@ -38,8 +38,8 @@ assert.equal(C.chatMoneyHtml('<b title="PHP 20.00">PHP 20.00</b>'),'<b title="PH
 assert.match(C.chatMoneyHtml('− ₱12,500.00 today'),/<span class="c-money">− ₱12,500.00<\/span>/);
 assert.match(C.chatMoneyHtml('**PHP 7,000.00**'),/\*\*<span class="c-money">₱7,000.00<\/span>\*\*/,'formatting preserved');
 assert.match(css,/\.msg\.user\{[^}]*width:fit-content;[^}]*max-width:min\(/,'short user bubbles fit content with a responsive cap');
-assert.match(css,/\.msg\.bot\{[^}]*max-width:min\(100%,/,'bot gets all available mobile width with desktop cap');
+assert.match(css,/\.msg\.bot\{\s*max-width:86%/,'bot restored to original width');
 assert.match(css,/\.c-money\{[^}]*white-space:nowrap/);
-assert.match(css,/\.msg \.c-plan-row\{[^}]*grid-template-columns:minmax\(0,1fr\) max-content/);
+assert.match(css,/\.msg \.c-plan-row\{[^}]*display:flex;[^}]*flex-wrap:wrap/);
 assert.ok(app.includes("esc(m.text) + '</div>' : chatMoneyHtml(m.html)"),'actual message render transforms old and new bot amounts; user text stays escaped');
 console.log('Chat readability regression passed');

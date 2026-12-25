@@ -1,3 +1,12 @@
+## 2026-12-26 - Compact assistant bubble and Markdown replies
+
+> For chatbbubbles, use the old width for assistant bubble, justmake a workaround to keep it neatly presented. Alsomake the teplies more concise and in markdown rendering
+> Ship
+
+Interpretation: Restore assistant replies to their old 86% width, keep shrink-wrapped user messages. Keep amounts unbroken, wrap or stack labels as needed. Shorten repetitive local copy and prompt remote replies to be concise, using safe Markdown paragraphs, headings, bold, bullets, numbered lists and inline code. Preserve all amounts, explicit actions, JSON drafting, approvals, opt-in and no background AI calls.
+
+Status: v76.24; compact chat and Markdown regression plus full release gates passed. Current financial records and existing action flows preserved.
+
 ## 2026-12-26 - Visible automatic categories (C)
 
 > Whats the use of thise learned words
