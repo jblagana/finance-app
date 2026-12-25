@@ -10492,6 +10492,31 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       (o.st ? '<div class="cmst ' + (o.stCls || '') + '">' + o.st + '</div>' : '') + '</div></div>';
   }
   function cmInitial(n) { var c = String(n || '').trim().charAt(0).toUpperCase(); return c ? esc(c) : '·'; }
+  // v76.16 B2: original solid piggy-bank glyph, using existing savings colors.
+  function potGlyphSolid() {
+    return '<svg class="potglyph" viewBox="0 0 56 56" aria-hidden="true" focusable="false">' +
+      '<path d="M11 24c0-8 7-14 17-14 2 0 4 .3 6 .8l5-4a1.5 1.5 0 0 1 2.4 1.3l-.8 7.1a15 15 0 0 1 4.2 7.3h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-4.2a14 14 0 0 1-7.3 7v5a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-3a22 22 0 0 1-8-.6v3.6a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-6a15 15 0 0 1-6-12Z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>' +
+      '<path d="M10 25C4 26 2 20 6 18 9 17 10 20 8 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M21 15h9" fill="none" class="potcut-stroke" stroke-width="2.8" stroke-linecap="round"/>' +
+      '<circle class="potcut-fill" cx="38.5" cy="24" r="2.2"/><circle cx="24.5" cy="4.5" r="3.5" fill="currentColor"/></svg>';
+  }
+  function cmPotTile(it) {
+    var p = it.p, name = p.name || 'Pot', amount = Number(it.balance) || 0, goal = Number(it.goal) || 0;
+    var pct = goal > 0 ? Math.max(0, Math.min(100, Math.round((Number(it.held) || 0) / goal * 100))) : 0;
+    var aheadQ = (it.auto || []).filter(function (q) { return q.ahead; })[0];
+    var autoTxt = it.full ? 'Pot is full — no more top-ups' : (aheadQ ? 'Auto · ' + pesoShort(aheadQ.amount) + ' set aside for ' + dayMonth(aheadQ.date) :
+      (it.next ? 'Auto · next ' + pesoShort(it.next.amount) + ' on ' + dayMonth(it.next.date) : 'Auto top-ups'));
+    var status = amount < 0 ? 'Shortfall' : it.full ? 'Full' : 'In pot';
+    var per = { daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly';
+    var topup = pesoShort(Number(planCurrent(p).amount) || 0) + ' ' + per;
+    return '<div class="cmpottile' + (amount < 0 ? ' shortfall' : '') + (it.full ? ' full' : '') + '">' +
+      '<button type="button" class="cmpotopen" data-cmplan="' + esc(p.id) + '" aria-label="Open ' + esc(name) + ', ' + pesoShort(amount) + ', ' + status + '">' +
+      '<span class="cmpottop"><span class="cmtile t-b">' + potGlyphSolid() + '</span><span class="cmpotamount">' + pesoShort(amount) + '</span><span class="cmpotchev" aria-hidden="true">›</span></span>' +
+      '<span class="cmpotname">' + esc(name) + '</span><span class="cmpotmeta">' + (goal > 0 ? 'of ' + pesoShort(goal) : 'No goal') + ' · ' + status + '</span>' +
+      (goal > 0 ? '<span class="cmpbar" role="progressbar" aria-label="Savings goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>' : '') +
+      '<span class="cmpotrate">' + topup + '</span></button>' +
+      '<div class="cmpotnext"><span>' + esc(autoTxt) + '</span>' + (aheadQ ? '<button type="button" class="cmbtn g" data-potskip="' + esc(p.id) + '|' + esc(aheadQ.date) + '">Skip</button>' : '') + '</div></div>';
+  }
   function cmPer(p) {
     // v75.06: the day comes from the series as it is now (a 'this one and after' date change shifts it; a single
     // moved date does not) - Home Wifi shifted from the 15th to the 19th still said 'on the 15th'
@@ -10626,30 +10651,26 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     html += '<div class="cmview' + cmOff('sav') + '" data-cmview="sav">';
     if (!sv.length) html += '<div class="cmcard cmempty"><p class="note">Nothing set aside. Add a plan and pick <b>Saving for</b> to hold money back for it.</p></div>';
     if (sv.length) {
-      html += '<div class="cmsec"><span class="l">Held back from free cash</span><span class="r">set aside <b>' + money(sd.total) + '</b></span></div><div class="cmcard">';
-      sv.forEach(function (it) {
-        var p = it.p;
-        if (it.type === 'one') {
+      html += '<div class="cmsec"><span class="l">Held back from free cash</span><span class="r">set aside <b>' + money(sd.total) + '</b></span></div>';
+      var pots = sv.filter(function (it) { return it.type === 'pot'; });
+      var ones = sv.filter(function (it) { return it.type === 'one'; });
+      if (pots.length) {
+        html += '<div class="cmcard cmpotgrid">';
+        pots.forEach(function (it) { html += cmPotTile(it); });
+        html += '</div>';
+      }
+      if (ones.length) {
+        if (pots.length) html += '<div class="cmsec"><span class="l">One-offs</span></div>';
+        html += '<div class="cmcard">';
+        ones.forEach(function (it) {
+          var p = it.p;
           html += '<div class="cmpot">' + cmRow({ cls: 'cmsv', attr: ' data-cmplan="' + esc(p.id) + '"', tile: 't-b', tileTxt: cmInitial(p.name), name: esc(p.name || 'Saving for'),
             sub: 'one-off · ' + (it.started ? 'set aside from this cycle' : 'starts ' + it.when.label), amt: cmAmt(it.amount), goal: true,
-            st: it.started ? 'set aside' : 'not yet', stCls: it.started ? 'info' : 'mut' }) + // v74.71
-            '<div class="cmask plain"><span class="q">Paid for it?</span><button type="button" class="cmbtn o" data-cmlock="' + esc(p.id) + '">Mark paid</button></div></div>'; // v74.70 (boss: 'lock' -> 'mark paid' — fits a gym membership or a trip, not just things)
-          return;
-        }
-        var per = { daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly';
-        var sub = money(Number(planCurrent(p).amount) || 0).replace('PHP ', '₱') + ' ' + per + (it.goal ? ' · goal ' + money(it.goal).replace('PHP ', '₱') : ''); // v75.06: the top-up it is now
-        html += '<div class="cmpot">' + cmRow({ cls: 'cmsv', attr: ' data-cmplan="' + esc(p.id) + '"', tile: 't-b', tileTxt: cmInitial(p.name), name: esc(p.name || 'Pot'), rec: true,
-          sub: sub, amt: cmAmt(it.balance), goal: it.balance >= 0, st: it.balance < 0 ? 'shortfall' : it.full ? 'full' : 'in the pot', stCls: it.balance < 0 ? 'late' : it.full ? 'ok' : 'mut' });
-        if (it.goal > 0) html += '<div class="cmpbar"><i style="width:' + Math.min(100, Math.round(it.held / it.goal * 100)) + '%"></i></div>';
-        // v74.87: no ask — the top-ups go in by themselves; the line says what went in this cycle / what comes next
-        var aheadQ = (it.auto || []).filter(function (q) { return q.ahead; })[0];
-        var autoTxt = it.full ? 'Pot is full — no more top-ups' : (aheadQ ? 'Auto · ' + money(aheadQ.amount).replace('PHP ', '₱') + ' set aside for ' + dayMonth(aheadQ.date) :
-          (it.next ? 'Auto · next ' + money(it.next.amount).replace('PHP ', '₱') + ' on ' + dayMonth(it.next.date) : 'Auto top-ups'));
-        html += '<div class="cmask plain"><span class="q">' + autoTxt + '</span>' +
-          (aheadQ ? '<button type="button" class="cmbtn g" data-potskip="' + esc(p.id) + '|' + aheadQ.date + '">Skip</button>' : '') + '</div>';
+            st: it.started ? 'set aside' : 'not yet', stCls: it.started ? 'info' : 'mut' }) +
+            '<div class="cmask plain"><span class="q">Paid for it?</span><button type="button" class="cmbtn o" data-cmlock="' + esc(p.id) + '">Mark paid</button></div></div>'; // v74.70: preserve one-off Mark paid
+        });
         html += '</div>';
-      });
-      html += '</div>';
+      }
     }
     html += '</div>';
     // ---- ALL PLANS ----
@@ -10717,7 +10738,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   function mdShort(iso) { var d = parseISO(String(iso)); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate(); }
   function wdShort(iso) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][parseISO(String(iso)).getDay()] + ', ' + mdShort(iso); }
   function pdHead(p, sub, tile) {
-    return '<div class="pdhead" data-grp="' + esc(p.id) + '"><span class="cmtile ' + (tile || 't-a') + '" aria-hidden="true">' + cmInitial(p.name) + '</span>' +
+    return '<div class="pdhead" data-grp="' + esc(p.id) + '"><span class="cmtile ' + (tile || 't-a') + '" aria-hidden="true">' + (isGoalPlan(p) && p.repeat ? potGlyphSolid() : cmInitial(p.name)) + '</span>' +
       '<div class="pdht"><div class="pdn">' + esc(p.name || 'Plan') + '</div><div class="pdmeta">' + sub + '</div></div></div>';
   }
   function pdCard(k, amtTxt, side, sideCls, btns) {
@@ -15942,12 +15963,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.15, live: new Date(2026, 11, 25, 22, 53) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.16, live: new Date(2026, 11, 25, 22, 56) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.16': ['Committed → Saving for now shows savings pots as tappable two-column tiles with solid piggy-bank glyphs, balances and progress. Open a pot for its existing actions and history. One-off savings, auto top-ups, and reserve calculations are unchanged.'],
     '76.15': ['Restoring a History item now offers Undo. Undo reverses only that restoration while the book is unchanged; newer financial changes block a stale Undo. Deleted transfers keep both legs for safe restoration.'],
     '76.14': ['Coach’s note on Home now uses only local rules. Alerts, mood, planning and debt calculations stay available without tokens. The online model is used when you send a chat message or explicitly test a connection.'],
     '76.13': ['Wallet shows each credit card’s editable statement bill below the outstanding balance. Manual bills apply only to that statement, reduce as payments post and return to automatic at the next cut. Settings retains billing dates only; bill edits appear in History without a Ledger adjustment.'],
