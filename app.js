@@ -7836,70 +7836,61 @@
     var d = insightsData();
     if (!d) { el.style.display = 'none'; renderHomeDues(null, []); return; }
     el.style.display = '';
-    var name = coachName(d.s);
-    var hi = name ? 'Hey ' + name + ' — ' : 'Heads up — ';
     var info = coachRows(d);
     var rows = info.rows;
     renderHomeDues(d, rows);
-    // v72.45: the chips key off the REMAINING (info.prepayActive =
-    // d.prepayAmt > 0), not "no payment yet" — a partial prepay keeps its
-    // per-card buttons, each showing the live amount still owed on that card.
+    // Keep the existing local projection and warning priority; the Home
+    // card is a quick action, not the chat persona.
     var prepayActive = info.prepayActive;
     var cls, head, sub;
-    // v73.16: the coach's head/sub math runs on the NET free (the raw minus
-    // the cycle's plan share) — the "Free cash is ₱X" line and every
-    // comparison quote the same number the hero shows. d.free (raw) is
-    // still what the coach memory below compares visits against.
     var freeN = d.freeNet != null ? d.freeNet : d.free;
     var shortfall = r2(d.weekCost - freeN);
     var afterWeek = r2(freeN - d.weekCost);
     var floor = info.floor;
-    var due = d.prepayIn === 0 ? 'today' : 'in ' + d.prepayIn + ' day' + (d.prepayIn === 1 ? '' : 's');
+    var due = d.prepayIn === 0 ? 'today' : d.prepayIn === 1 ? 'tomorrow' : 'in ' + d.prepayIn + ' days';
     var trim = null;
     d.items.forEach(function (it) {
       if (/card prepay/i.test(it.label)) return;
       if (!trim || it.amt > trim.amt) trim = it;
     });
+    function projection(includeTrim) {
+      var line = 'Projected after this week: ' + money(afterWeek) + ' free';
+      if (afterWeek < floor) line += ' · below the ' + money(floor) + ' cash floor';
+      if (includeTrim && trim) line += ' · review ' + trim.label + ' (' + money(trim.amt) + ')';
+      return line + '.';
+    }
+    var urgent = homeDueSummary(d, rows).items[0];
     if (freeN < 0) {
       cls = 'bad';
-      head = hi + 'your free cash is negative. Bold. Truly bold.';
-      sub = 'You are ' + money(Math.abs(freeN)) + ' in the hole, which is a very specific kind of brave.' + (prepayActive
-        ? ' The ' + money(d.prepayAmt) + ' prepay is due on the ' + ordinal(d.prepayDay) + ' (below) — the treats can wait for a richer you.'
-        : ' Back the cards before you back anything else. The treats are a rumor now.');
+      head = 'Pause extras: free cash is negative by ' + money(Math.abs(freeN)) + '.';
+      sub = prepayActive ? 'Card prepay: ' + money(d.prepayAmt) + ' ' + due + '.' : 'Prioritize card payments and essential bills.';
     } else if (prepayActive && d.prepayIn <= 3) {
       cls = d.prepayIn <= 1 ? 'bad' : 'warn';
-      head = hi + money(d.prepayAmt) + ' card prepay lands ' + due + ' (the ' + ordinal(d.prepayDay) + '). It is not optional, no matter what your wallet keeps saying.';
-      sub = 'Stash ' + money(d.prepayIn > 0 ? r2(d.prepayAmt / d.prepayIn) : d.prepayAmt) + '/day and it stops being a problem.';
-      if (afterWeek < floor) sub += ' Paying it drops you to ' + money(afterWeek) + ' — below your ' + money(floor) + ' floor' +
-        (trim ? '. If you need room, ' + trim.label + ' (' + money(trim.amt) + ') is the fat you can trim.' : '.');
-      else sub += ' After it, about ' + money(afterWeek) + ' is still free — you survive, barely, with style.';
+      head = 'Set aside ' + money(d.prepayAmt) + ' for card prepay ' + due + '.';
+      sub = projection(afterWeek < floor);
     } else if (shortfall > 0) {
       cls = 'bad';
-      head = hi + 'this week is over budget by ' + money(shortfall) + '. The math is not your friend right now.';
-      sub = (prepayActive ? 'The card prepay below is the culprit: ' : 'This week\'s plans total ') + money(d.weekCost) + ' against ' + money(freeN) + ' free.';
-      if (trim) sub += ' Easiest thing to cut: ' + trim.label + ' (' + money(trim.amt) + ').';
-      if (afterWeek < floor) sub += ' Left alone, cash dips to ' + money(afterWeek) + ' — under your ' + money(floor) + ' floor.';
-      else sub += ' Keep today at zero extras and it stays above the floor.';
+      head = 'Review spending: ' + money(shortfall) + ' short this week.';
+      sub = projection(true);
     } else if (d.freeAfterPace < 0) {
       cls = 'warn';
-      head = hi + 'at ' + money(d.pace) + '/day you reach payday ' + money(r2(-d.freeAfterPace)) + ' in the red. That is a plan, apparently.'; // v74.11: payday, not month end
-      sub = 'Slow to about ' + money(d.daily) + '/day from here and the red goes away. It is that easy, which is why you keep not doing it.';
+      head = 'Slow spending: projected ' + money(r2(-d.freeAfterPace)) + ' short by payday.';
+      sub = 'Aim for ' + money(d.daily) + '/day (current pace ' + money(d.pace) + '/day).';
     } else if (d.daily < d.meal) {
       cls = 'warn';
-      head = hi + 'keep today around ' + money(d.daily) + '.';
-      sub = 'That is your daily share; a ' + money(d.meal) + ' treat would overshoot by ' + money(r2(d.meal - d.daily)) + '. We can do this, we just can\'t do it today.';
+      head = 'Keep spending near ' + money(d.daily) + ' today.';
+      sub = 'A ' + money(d.meal) + ' treat would go ' + money(r2(d.meal - d.daily)) + ' over.';
+    } else if (urgent) {
+      cls = urgent.days <= 0 ? 'bad' : 'warn';
+      var when = urgent.days < 0 ? 'now (overdue)' : urgent.days === 0 ? 'today' : urgent.days === 1 ? 'tomorrow' : 'by ' + dayMonth(urgent.date);
+      head = 'Pay ' + urgent.name + ' ' + when + '.';
+      sub = projection(afterWeek < floor);
     } else {
       cls = 'good';
-      head = hi + 'you are on track. You can spend up to ' + money(d.daily) + ' today — spend it, you have earned the guilt.';
-      // v73.94: the daily number's ONE home is the strip's Headroom cell (above
-      // this card) - the coach only references the REMAINDER of today's headroom,
-      // computed the SAME way the strip does (net free across the cycle days).
-      // The treat check (the meal line) is gone with the detail blocks.
+      head = "Stay within today's headroom.";
       var hDaysSub = d.cycleDaysLeft || d.daysLeft;
-      var hDailySub = hDaysSub > 0 ? r2(Math.max(0, freeN) / hDaysSub) : 0; // freeN = the net free (line above)
-      // v75.07 (full simulation: with nothing spent yet the line repeated the head's number word for word): the
-      // remainder line only shows once something was spent today
-      sub = d.todaySpend > 0.004 ? 'Spent ' + money(d.todaySpend) + ' so far — ' + money(r2(Math.max(0, hDailySub - d.todaySpend))) + ' left of today’s headroom. Go on, the app is watching.' : 'Go on, the app is watching.';
+      var hDailySub = hDaysSub > 0 ? r2(Math.max(0, freeN) / hDaysSub) : 0;
+      sub = d.todaySpend > 0.004 ? money(r2(Math.max(0, hDailySub - d.todaySpend))) + ' left of today’s headroom.' : '';
     }
     // v74.35 (boss: 'too verbose'): the card shows only this core line — the
     // "On repeat" and "Since your last check" add-ons below still compute
@@ -7968,6 +7959,7 @@
     var h = byId('coachHead'), sb = byId('coachSub');
     if (h) h.textContent = head;
     if (sb) sb.textContent = coreSub; // v74.35: the core line only
+    if (sb) sb.hidden = !coreSub;
     // ---- attention rows (same card, no duplicate card) ----
     var body = byId('digBody');
     if (body) {
@@ -15994,12 +15986,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.19, live: new Date(2026, 11, 25, 23, 44) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.20, live: new Date(2026, 11, 25, 23, 46) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.20': ['Home Coach gives a short, actionable local note with essential warnings and a useful detail instead of repeated or roasty prose. Existing financial calculations, due controls and full chat remain unchanged.'],
     '76.19': ['Coach settings now show online availability first, group chat, privacy and connection controls, and accurately explain that Home notes stay local. Online coaching still requires explicit consent.'],
     '76.18': ['Owed Manage link now puts connection status, unsent updates, last check and Check now first. Sharing privacy and disconnect are separate. Sync behavior and confirmation are unchanged.'],
     '76.17': ['Savings pot details are more compact: grouped repayments, a clear next top-up, the latest four history entries with expandable older entries, and plan actions in the overflow menu. Balances and accounting rules are unchanged.'],

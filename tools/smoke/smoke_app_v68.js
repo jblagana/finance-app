@@ -1707,26 +1707,31 @@ waitReady().then(async function (F) {
   ok(xs21.length >= 2, "v74.23 precondition: the axis labels are found (" + xs21.length + ")");
   if (xs21.length >= 2) ok(xs21.length === 2 || xs21[xs21.length - 1] - xs21[xs21.length - 2] >= 39.5, 'v74.23: the last two axis labels keep the edge gap (' + (xs21[xs21.length - 1] - xs21[xs21.length - 2]).toFixed(1) + 'px)'); // v75.12: 40px off the end
 
-  // ============ PART 22: v73.66 — the coach + notes are roasty ==========
-  // (boss: 'make coach fin and coachs note very funny and very roasty'). The
-  // smoke drives the REAL renderCoach: the seed state (free 58,631.36, no
-  // prepay window, no shortfall) lands the GOOD branch — the roasty marker
-  // must render, the old flat copy must be gone, and the numbers must still
-  // be quoted (money(d.daily) in the head, the meal in the sub).
-  console.log('\n== PART 22: v73.66 — the roasty coach =');
-  function money22(v) { return 'PHP ' + (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } // the app's money() format
+  // ============ PART 22: compact Home Coach (supersedes v73.66 roast copy) ==========
+  console.log('\n== PART 22: compact local Home Coach =');
+  function money22(v) { return 'PHP ' + (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   F.renderCoach();
   var coachHead22 = String(byIdStub('coachHead').textContent || '');
   var coachSub22 = String(byIdStub('coachSub').textContent || '');
-  ok(coachHead22.indexOf('you are on track') >= 0 && coachHead22.indexOf('earned the guilt') >= 0,
-    'v73.66: the coach head is roasty (good branch: "on track … earned the guilt") — got: ' + JSON.stringify(coachHead22));
-  ok(coachHead22.indexOf('PHP ') >= 0, 'v73.66: the roast still quotes the NUMBER (money(d.daily) in the head)');
-  ok(coachSub22.indexOf('the app is watching') >= 0,
-    'v73.66: the coach sub is roasty ("the app is watching") — got: ' + JSON.stringify(coachSub22));
-  ok(coachHead22.indexOf('You can spend up to ' + money22(F.insightsData().daily)) >= 0,
-    'v73.66: the head quotes the exact daily headroom (the math is untouched, only the words changed)');
-  ok(coachHead22.indexOf('no room to breathe right now') < 0 && coachSub22.indexOf('Skip the treats today — back the cards first.') < 0,
-    'v73.66: the old flat copy is gone (the roast replaced it, not joined it)');
+  var d22 = F.insightsData();
+  var dues22 = F.coachRows(d22).rows.filter(function (row) {
+    return (row.kind === 'plan' || row.kind === 'cardpay') && !row.nextCycle && Number(row.amt)>0 && row.payload &&
+      /^\d{4}-\d{2}-\d{2}$/.test(row.payload.date) && (Date.parse(row.payload.date)-Date.parse(d22.today))/86400000<=3;
+  }).sort(function(a,b){return a.payload.date.localeCompare(b.payload.date);});
+  if (dues22.length) {
+    var first22=dues22[0].payload;
+    ok(coachHead22.indexOf('Pay ' + (first22.name || first22.card || 'Payment')) === 0, 'compact Coach names real urgent payment');
+    ok(coachSub22.indexOf(money22((d22.freeNet!=null?d22.freeNet:d22.free)-d22.weekCost)) >= 0, 'compact Coach quotes the existing week projection');
+  } else {
+    ok(coachHead22 === "Stay within today's headroom.", 'compact Coach uses a single on-track action');
+    var daily22 = Math.round(Math.max(0,d22.freeNet!=null?d22.freeNet:d22.free)/(d22.cycleDaysLeft||d22.daysLeft)*100)/100;
+    var remaining22 = Math.max(0, daily22-d22.todaySpend);
+    ok(d22.todaySpend>0.004 ? coachSub22.indexOf(money22(remaining22))>=0 : coachSub22==='', 'compact Coach only shows extra headroom detail after spending');
+  }
+  ok(coachHead22.indexOf('earned the guilt') < 0 && coachSub22.indexOf('the app is watching') < 0, 'Home note no longer includes roast filler');
+  F.renderInsights();
+  var dailyStrip22=String(byIdStub('insBody').innerHTML || '');
+  ok(dailyStrip22.indexOf(money22(Math.max(0,d22.freeNet!=null?d22.freeNet:d22.free)/(d22.cycleDaysLeft||d22.daysLeft)))>=0, 'daily math remains visible in Today strip');
 
   // ============ PART 23: v73.67 — the overdue link is alive ==========
   // (boss: 'i used the due rows chip but it has no link chip'). The link
@@ -2942,10 +2947,11 @@ waitReady().then(async function (F) {
       // the coach's good branch quotes the REMAINDER of today's headroom
       F.renderCoach();
       var coachSub38 = String(byIdStub('coachSub').textContent || '');
+      var coachHead38 = String(byIdStub('coachHead').textContent || '');
       var hDailySub38 = hDays38 > 0 ? Math.round(Math.max(0, freeN38) / hDays38 * 100) / 100 : 0;
       var remain38 = Math.round(Math.max(0, hDailySub38 - d38.todaySpend) * 100) / 100;
       // v75.07: with nothing spent today the remainder IS the head's number, so the sub no longer repeats it
-      ok(d38.todaySpend > 0.004 ? (coachSub38.indexOf('left of today\u2019s headroom') >= 0 && coachSub38.indexOf(money22(remain38)) >= 0) : (coachSub38.indexOf(money22(remain38)) < 0 && coachSub38.length > 0),
+      ok(coachHead38.indexOf('Pay ') === 0 ? coachSub38.indexOf(money22(freeN38-d38.weekCost)) >= 0 : d38.todaySpend > 0.004 ? (coachSub38.indexOf('left of today\u2019s headroom') >= 0 && coachSub38.indexOf(money22(remain38)) >= 0) : coachSub38 === '',
         'v73.94: the coach sub quotes the headroom REMAINDER (' + money22(remain38) + ' = ' + money22(hDailySub38) + ' - ' + money22(d38.todaySpend) + ') \u2014 got: ' + JSON.stringify(coachSub38));
 
       // ============ PART 39: v73.96 - the Committed tab (sections + summary) ============
@@ -3628,7 +3634,7 @@ waitReady().then(async function (F) {
       ok(d51.cycleDaysLeft !== d51.daysLeft, 'v74.11: precondition - the cycle and calendar day counts differ today (' + d51.cycleDaysLeft + ' vs ' + d51.daysLeft + '), so the test means something');
       ok(d51.pace === (d51.cycle ? d51.cycle.pace : d51.paceMonth), 'v74.11: the coach pace is the cycle pace (' + d51.pace + ')');
       ok(Math.abs(d51.freeAfterPace - Math.round((d51.freeNet - Math.round(d51.pace * Math.max(0, d51.cycleDaysLeft - 1) * 100) / 100) * 100) / 100) < 0.011, 'v74.11: the "in the red" test projects to PAYDAY at the cycle pace');
-      ok(appSrcHas51("you reach payday"), 'v74.11: the coach says "by payday", not "end the month"');
+      ok(appSrcHas51("short by payday"), 'v74.11: the coach says "by payday", not "end the month"');
       function appSrcHas51(x) { return require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'app.js'), 'utf8').indexOf(x) >= 0; }
 
       // ============ PART 52: v74.12 - plan payments are not the pace ============
