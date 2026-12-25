@@ -1821,6 +1821,21 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
 #setSheet details.set-det[open]{padding-bottom:14px}
 #setSheet details.set-adv{margin-top:14px;padding:0 4px}
 #setSheet details.set-adv>summary{color:var(--mut);font-size:13.5px}
+/* Coach settings: available status, grouped controls, compact disclosures. */
+#setSheet .coach-status{margin-top:12px;padding:14px}
+#setSheet .coach-status-title{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--mut)}
+#setSheet .coach-status-title:before{content:"";width:10px;height:10px;flex:none;border-radius:50%;background:currentColor}
+#setSheet .coach-status-title.on{color:var(--ok)}
+#setSheet .coach-status-title.paused{color:var(--warn)}
+#setSheet .coach-status .note{margin:5px 0 0;overflow-wrap:anywhere}
+#setSheet .coach-privacy p{margin:10px 0}
+#setSheet .coach-privacy p:last-child{padding-bottom:14px;margin-bottom:0}
+#setSheet .coach-local-note{color:var(--acc)}
+#setSheet .coach-more details.set-adv{padding:0;margin:0;border-bottom:1px solid var(--line)}
+#setSheet .coach-more details.set-adv>summary{color:var(--ink);font-size:14.5px}
+#setSheet .coach-more details.set-adv>summary small{display:block;color:var(--mut);font-size:12.5px;font-weight:400;margin-top:2px}
+#setSheet .coach-more details.set-adv[open]{padding-bottom:14px}
+#setSheet .coach-test-note{padding:12px 14px;background:var(--card2);border-radius:12px;margin:12px 0 0}
 #setSheet .cloud-st{background:var(--card);border-radius:14px;padding:12px 14px;margin:12px 0;font-size:14px;color:var(--ink)}
 #setSheet .cloud-st:empty{display:none}
 #setSheet #cloudNow{width:100%}
@@ -2759,17 +2774,24 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
     <div class="sp-page" data-sp="worker">
       <button type="button" class="numback sp-back"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Settings</button>
       <h2 class="numnav-t sp-t">Coach</h2>
-      <section class="card set-list" style="margin-top:12px">
-        <label class="set-sw"><span>Online coach</span><input type="checkbox" id="aiRemoteToggle" style="width:auto"></label>
-        <label class="set-sw"><span>Understand any wording</span><input type="checkbox" id="aiForceOnline" style="width:auto"></label>
-        <button class="set-row" id="setNumCoach" type="button"><span class="k grow">Update your numbers with the coach</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <section class="card coach-status" aria-live="polite">
+        <strong id="aiStatusTitle" class="coach-status-title">Local only</strong>
+        <p id="aiRemoteNote" class="note"></p>
       </section>
+      <h2 class="set-lab">Chat</h2>
       <section class="card set-list">
-        <label class="set-sw"><span>Allow financial context</span><input type="checkbox" id="aiShare" style="width:auto"></label>
+        <label class="set-sw"><span>Online coach</span><input type="checkbox" id="aiRemoteToggle" style="width:auto"></label>
+        <label class="set-sw"><span>AI for other questions<small>Helps interpret wording when needed</small></span><input type="checkbox" id="aiForceOnline" style="width:auto"></label>
       </section>
-      <p class="note set-foot">We previously said only your question leaves this phone. That was incorrect. Online coaching can send questions, recent chat, draft changes and financial summaries including balances, bills and account names to the selected provider, through your Worker if selected. Home notes may run automatically. Leave sharing off for local rules only.</p>
-      <p id="aiRemoteNote" class="note" style="margin:8px 4px" aria-live="polite"></p>
-      <details class="set-adv"><summary>Advanced · Worker and your own key</summary>
+      <h2 class="set-lab">Privacy</h2>
+      <section class="card set-list coach-privacy">
+        <label class="set-sw"><span>Allow financial context</span><input type="checkbox" id="aiShare" style="width:auto"></label>
+        <p class="note">Shares questions, recent chat, draft changes and financial summaries (including balances, bills and account names) with your selected provider, via your Worker if selected.</p>
+        <p class="note coach-local-note">Off = local chat only. Home uses local rules; its note never calls AI automatically.</p>
+      </section>
+      <h2 class="set-lab">More</h2>
+      <section class="card set-list coach-more">
+      <details class="set-adv"><summary><span>Connection<small>Provider, model and key</small></span></summary>
         <label class="fl" for="aiByoProvider">Connect through</label>
         <select id="aiByoProvider"><option value="groq">Groq · direct</option><option value="openai">OpenAI-compatible · direct</option><option value="worker">Cloudflare Worker</option></select>
         <div id="aiWorkerFields" hidden>
@@ -2792,7 +2814,7 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
         <p id="aiRemoteTestNote" class="note" style="overflow-wrap:anywhere" aria-live="polite"></p>
         <button class="act ghost" id="aiForget" type="button">Remove connections</button>
       </details>
-      <details class="set-adv"><summary>Usage and daily limit</summary>
+      <details class="set-adv"><summary><span>Usage and daily limit<small>Costs and estimates</small></span></summary>
         <b id="aiUsage"></b>
         <p id="aiCounts" class="note" style="white-space:pre-line"></p>
         <label class="fl" for="aiLimit">Daily USD limit · this browser</label>
@@ -2800,6 +2822,9 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
         <p id="aiLimitNote" class="note" aria-live="polite"></p>
         <p class="note">Resets at midnight in Manila. Set 0 for local only. Includes tests. Requests pause if their reserved cost would exceed the limit. Estimates use Groq Qwen rates for every connection ($0.80 input and $4 output per million tokens). Other models may cost more. Missing usage and timeouts are estimated. Your provider bill can differ.</p>
       </details>
+      <button class="set-row" id="setNumCoach" type="button"><span class="k grow">Update your numbers</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </section>
+      <p class="note coach-test-note">Test connection uses a sample with no financial data.</p>
     </div>
 
     <!-- ===== page: Backup and restore (v75.89: the file actions moved here; the repairs are gone) ===== -->

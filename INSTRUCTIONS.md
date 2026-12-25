@@ -1,3 +1,12 @@
+## 2026-12-25 - Compact Coach settings (B)
+
+> Also scan for unnecesary verbosity in the app or futile statements or stale parts etc, lets aim for easy to navigate app. Show me mockups of proposals
+> Ship abd
+
+Interpretation: Approved B. Show actual online availability first, separate Chat, Privacy and More, and correct obsolete automatic Home note warning. Preserve all existing consent categories, controls, costs, provider/key safeguards and explicit no-financial-data connection test. No behavior or credential changes; no background AI generation.
+
+Status: v76.19. Full release gates plus compact settings and AI-client regressions passed. Existing consent and connection behavior unchanged; no ledger changes.
+
 ## 2026-12-25 - Owed manage-link status-first layout (D)
 
 > Also scan for unnecesary verbosity in the app or futile statements or stale parts etc, lets aim for easy to navigate app. Show me mockups of proposals

@@ -1934,7 +1934,8 @@ def main():
           and 'Entries are saved on this phone' not in html
           and 'quick sums like 300-125+10' in html
           and 'For full free-cash math, add your numbers in' in html
-          and 'only your question leaves this phone' in html
+          and 'Shares questions, recent chat, draft changes and financial summaries' in html
+          and 'with your selected provider, via your Worker if selected' in html
           and 'stored only on this device' in html
           and 'the server only stores scrambled data' in html  # v75.89: the Cloud sync mechanics note (the gist page is gone)
           and "'73.97': [" in js)
@@ -2772,9 +2773,9 @@ def main():
           and "withSal && !salReceived" in js and "PART 122: early salary funds the next cycle" in smoke)
     check("v75.90 (boss: 'make settings page pop lower in the page so theres not much empty space at the bottom'): the Settings sheet is as tall as its content, capped at full height",
           "#setSheet{height:auto}" in html and "'75.90': [" in js)
-    check("v75.89 (boss: 'further simplify the ui look of settings and its subpages, mockup first' -> 'Yes, remove them'): Settings is two short groups of one-line rows with the value on the right (Your numbers one row; Cloud sync / Coach / Backup and restore pages; Theme switch inline); Coach holds the switches with the Worker and own key under Advanced; Backup holds the file actions; Cloud shows a status card, one Sync now button, plain rows and the passphrase box only when needed; Recover missing Owed, the gist page, goalPace and shadowLog are gone",
+    check("v75.89 (boss: 'further simplify the ui look of settings and its subpages, mockup first' -> 'Yes, remove them'): Settings is two short groups of one-line rows with the value on the right (Your numbers one row; Cloud sync / Coach / Backup and restore pages; Theme switch inline); Coach holds the switches with the Worker and own key under Connection (approved compact settings B); Backup holds the file actions; Cloud shows a status card, one Sync now button, plain rows and the passphrase box only when needed; Recover missing Owed, the gist page, goalPace and shadowLog are gone",
           '<section class="card set-list set-g-2">' in html and 'class="segctl set-seg" id="themeSeg"' in html
-          and '<h2 class="numnav-t sp-t">Coach</h2>' in html and '<details class="set-adv"><summary>Advanced · Worker and your own key</summary>' in html
+          and '<h2 class="numnav-t sp-t">Coach</h2>' in html and '<details class="set-adv"><summary><span>Connection<small>Provider, model and key</small></span></summary>' in html
           and '<h2 class="numnav-t sp-t">Backup and restore</h2>' in html and '<h2 class="numnav-t sp-t">Cloud sync</h2>' in html
           and 'id="cloudPassBox"' in html and '<details class="set-det"><summary>Change passphrase</summary>' in html
           and 'id="recoverOwed"' not in html and "function recoverOwedFile" not in js
@@ -2975,7 +2976,7 @@ def main():
     check("v75.16 (boss: 'upgrade Coach Fin'): the meaning router - a question goes to the online coach, which picks one answer + rewrites it; the app runs it with Home's numbers; commands stay instant; a new number is refused; any failure = the rules. Chat smoke v75.16",
           "var ROUTE_TOOLS = {" in rd("chat.js") and "function parseRoute(txt, v, hist) {" in rd("chat.js")
           and "if (routeWanted(res, ctx)) {" in rd("chat.js") and "function handleCore(raw, ctx, force) {" in rd("chat.js")
-          and "Understand any wording" in html
+          and "AI for other questions" in html and "Helps interpret wording when needed" in html
           and "v75.16" in rd(os.path.join("tools", "smoke", "smoke_v68.js"))
           and "'75.16': [" in js)
     check("v75.15 (boss: 'Yes, fix it' - the Owed invite): a browser tab (not the installed app) says so + Copy invite + 'use it here' (the link stays until then); Owed has 'Got an invite link? Paste it'; the invite note tells the sender. Smoke PART 91",
