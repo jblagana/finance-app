@@ -363,7 +363,8 @@ global.indexedDB = {
       createObjectStore: function () {},
       transaction: function (storeName) {
         var tx = { oncomplete: null, onerror: null };
-        tx.objectStore = function () {
+        tx.objectStore = function (pickedStore) {
+          var store = pickedStore || storeName;
           return {
             getAll: function () {
               var r2 = {};
@@ -376,7 +377,7 @@ global.indexedDB = {
               return r2;
             },
             put: function (row) {
-              if (storeName === 'meta') metaWrites[row.key] = JSON.parse(JSON.stringify(row));
+              if (store === 'meta') metaWrites[row.key] = JSON.parse(JSON.stringify(row));
               setTimeout(function () { if (tx.oncomplete) tx.oncomplete(); }, 0);
               return {};
             },
@@ -5120,6 +5121,61 @@ waitReady().then(async function (F) {
         F.renderPlanDetail();
         ok(a123.items[0].balance===1000 && a123.total===1000 && String(byIdStub('pdBody').innerHTML).includes('₱1,000.00'), 'full 3k return leaves 1k held, no negative reserve');
       } finally { put121(old123); F.setPlanOpen('pot123',false); F.setCmView('cyc'); }
+      console.log('\n== PART 124: linked payment amount adjustment ==');
+      var old124 = grab121(), day124 = F.todayISO(), next124 = F.shiftMonth(day124,1), prior124 = F.shiftMonth(day124,-1);
+      var p124 = {id:'p124',name:'Monthly bill',kind:'expense',repeat:'monthly',date:prior124,amount:4500,count:6,overrides:{}};
+      var ref124 = {planId:'p124',date:day124,name:'Monthly bill',amount:4500};
+      try {
+        st.plans = [p124]; st.txns = [];
+        ok(typeof F.planPaymentPreview === 'function', 'linked payment preview exists');
+        if (F.planPaymentPreview) {
+          var preview124 = F.planPaymentPreview(ref124,4000);
+          ok(preview124 && preview124.remaining===4500 && preview124.shortfall===500 && preview124.total===4000, '4000 against 4500 offers 500 difference');
+          var this124=F.planPaymentOverride(preview124,'this'), future124=F.planPaymentOverride(preview124,'following');
+          ok(this124 && F.resolveOccurrence(this124.plan,day124).amount===4000 && F.resolveOccurrence(this124.plan,next124).amount===4500 && F.resolveOccurrence(this124.plan,prior124).amount===4500, 'this occurrence changes only December');
+          ok(future124 && F.resolveOccurrence(future124.plan,day124).amount===4000 && F.resolveOccurrence(future124.plan,next124).amount===4000 && F.resolveOccurrence(future124.plan,prior124).amount===4500, 'following changes future but not previous occurrences');
+          ok(Object.keys(p124.overrides).length===0 && !F.planPaymentOverride(preview124,'partial'), 'preview and partial never mutate the plan');
+          st.txns=[{id:'earlier124',kind:'cash_out',amount:1000,planRef:ref124}];
+          var part124=F.planPaymentPreview(ref124,3000);
+          ok(part124.remaining===3500 && part124.total===4000 && part124.shortfall===500,'already paid counts toward the actual bill total');
+          ok(!F.planPaymentPreview(ref124,3500) && !F.planPaymentPreview(ref124,0) && !F.planPaymentPreview(null,4000), 'no mismatch for exact, zero or unlinked');
+          st.txns=[];
+          p124.overrides[day124]={name:'Monthly bill',amount:4500,applyFrom:day124};
+          var rule124=F.planPaymentOverride(F.planPaymentPreview(ref124,4000),'this');
+          ok(F.resolveOccurrence(rule124.plan,day124).amount===4000 && F.resolveOccurrence(rule124.plan,next124).amount===4500,'one occurrence preserves same-day recurring rule');
+          p124.overrides={}; p124.overrides[day124]={move:F.localISO(new Date(F.parseISO(day124).getTime()+86400000))};
+          var moved124=p124.overrides[day124].move, moveRef124=Object.assign({},ref124,{date:moved124});
+          var move124=F.planPaymentOverride(F.planPaymentPreview(moveRef124,4000),'this');
+          ok(move124 && F.planDateAt(move124.plan,day124)===moved124 && F.resolveOccurrence(move124.plan,moved124).amount===4000,'adjusting a moved occurrence preserves the move');
+          p124.overrides={};
+          var change124=F.planPaymentOverride(F.planPaymentPreview(ref124,4000),'this');
+          var pay124=await F.addTxn({kind:'cash_out',category:'Bills',account:'Cash',amount:4000,date:day124,planRef:ref124},{planAdjustment:'this',quiet:true});
+          ok(pay124 && st.txns.length===1 && F.resolveOccurrence(st.plans[0],day124).amount===4000 && F.resolveOccurrence(st.plans[0],next124).amount===4500 && F.findPaidTxn({},ref124).amount===4000,'save records actual payment once and adjusts due');
+          var saved124=JSON.parse(JSON.stringify(st.txns[0]));
+          ok(await F.undoAdjustedPayment(saved124,change124) && st.txns.length===0 && F.resolveOccurrence(st.plans[0],day124).amount===4500,'Undo restores both original due and actual payment');
+          // Drive the installed DOM handlers, not a synthetic UI calculation.
+          byIdStub('f_account').value='CASH::Cash'; byIdStub('f_account').options=[{value:'CASH::Cash'}];
+          F.payPlanChip([p124.id,day124,p124.name,4500].join('|'));
+          ok(byIdStub('planLinkChip').textContent==='Unlink' && byIdStub('planAdjust').hidden===true,'Mark paid prelinks and shows no question for the full amount');
+          byIdStub('f_amount').value='4000'; F.updatePlanLinkChip();
+          ok(byIdStub('planAdjust').hidden===false && byIdStub('planAdjust_partial').checked===true && byIdStub('planAdjustGap').textContent.includes('500.00'),'lower amount shows three choices, default partial');
+          byIdStub('planAdjust_this').checked=true;byIdStub('planAdjust_this').onchange();
+          ok(byIdStub('addSubmit').textContent==='Save payment + update plan' && F.resolveOccurrence(p124,day124).amount===4500,'selecting scope does not mutate the due before save');
+          byIdStub('f_amount').value='100'; F.updatePlanLinkChip();
+          ok(byIdStub('planAdjust_partial').checked===true,'changing amount resets adjustment selection');
+          byIdStub('planLinkChip').onclick();
+          ok(!F.getPlanLinkRef() && byIdStub('planAdjust').hidden===true,'Unlink works below fuzzy range, hides scope');
+          F.payPlanChip([p124.id,day124,p124.name,4500].join('|'));
+          byIdStub('f_amount').value='4000';F.updatePlanLinkChip();byIdStub('planAdjust_following').checked=true;byIdStub('planAdjust_following').onchange();
+          byIdStub('addForm').onsubmit({preventDefault:function(){}});
+          await sleep(150);
+          ok(st.txns.length===1 && st.txns[0].amount===4000 && F.resolveOccurrence(st.plans[0],day124).amount===4000 && F.resolveOccurrence(st.plans[0],next124).amount===4000,'Add sheet submits selected future scope and logs actual amount once');
+          byIdStub('snackUndo').onclick(); await sleep(150);
+          ok(st.txns.length===0 && F.resolveOccurrence(st.plans[0],day124).amount===4500 && F.resolveOccurrence(st.plans[0],next124).amount===4500,'UI Undo restores both scopes and removes only the new txn');
+          st.plans=[Object.assign({},p124,{kind:'goal'})];st.txns=[];
+          ok(!F.planPaymentPreview(ref124,100),'savings pots excluded');
+        }
+      } finally { put121(old124); }
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

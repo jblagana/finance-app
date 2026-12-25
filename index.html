@@ -1650,6 +1650,30 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none} /
 #addSheet .add-top{position:sticky;top:-4px;z-index:3;background:var(--card);margin:0 -16px;padding:6px 16px 8px}
 #addSheet .add-amt{margin-top:6px}
 #addSheet .add-top .amtEq{margin-top:6px}
+/* v76.10: May adjust the exact due only on an explicit save. The link row
+   has a single deliberate action, and the mismatch panel scrolls rather
+   than crushing the keypad on short displays. */
+#addSheet .amtsub.has-link{height:46px;line-height:normal}
+.pl-linkrow[hidden],.pl-adjust[hidden]{display:none!important}
+.pl-linkrow{display:flex;align-items:center;min-height:44px;padding:3px 7px 3px 10px;gap:9px;border:1px solid var(--warnLine);background:var(--warnSoft);color:var(--warn);border-radius:10px}
+.pl-linkrow.linked{border-color:var(--accLine);background:var(--accSoft);color:var(--acc)}
+.pl-linkrow svg{flex:none}
+.pl-linkcopy{flex:1;min-width:0;display:grid;line-height:1.25}
+.pl-linkcopy b,.pl-linkcopy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-linkcopy b{font-size:13px;color:var(--ink)}
+.pl-linkcopy small{font-size:10.5px;color:var(--mut);margin-top:2px}
+#addSheet .amtsub .pl-linkrow button.plchip{position:static;inset:auto;display:block;flex:none;width:auto;height:38px;min-width:56px;min-height:38px;margin:0;padding:0 9px;border:0;border-radius:8px;background:var(--card2);color:inherit;text-align:center;font-size:12px;line-height:1}
+#addSheet .pl-adjust{margin:5px 0 2px;padding:10px 10px 8px;border:1px solid var(--warnLine);border-radius:11px;background:var(--warnSoft);min-width:0}
+.pl-gap{font-size:12.5px;font-weight:700;color:var(--warn)}
+.pl-adjust p{font-size:12.5px;font-weight:600;margin:5px 0 4px;color:var(--ink)}
+#addForm .pl-adjust label{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);font-size:12px;margin:0;padding:5px 5px;min-height:38px;border-radius:7px;cursor:pointer}
+#addForm .pl-adjust label:has(input:checked){background:var(--card2)}
+.pl-adjust input[type=radio]{width:18px;height:18px;accent-color:var(--acc);flex:none;margin:0}
+.pl-adjust label span{min-width:0;display:grid;line-height:1.3}
+.pl-adjust label small{font-size:11px;color:var(--mut);font-weight:400}
+#addForm.plan-adjusting #addKeypad .kmain{grid-auto-rows:minmax(40px,1fr)}
+#addForm.plan-adjusting #addKeypad .kmain button{min-height:40px}
+#addForm.plan-adjusting .addgo{position:sticky;bottom:0;z-index:2;background:var(--card);padding:6px 0}
 /* v74.37: Settings = the mockup layout */
 #setSheet .set-lab{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:22px 4px 8px}
 #setSheet .sheet-b>.set-lab:first-child{margin-top:4px}
@@ -2519,9 +2543,22 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
         <!-- v74.73 (boss: 'in add sheet why is there a wide space between date row and the keypad' -> move the chip): the line
              under the amount holds the quick-sum hint while it is empty, and the plan-link chip once an amount matches a plan —
              never both — so the old reserved chip slot above the keypad (the gap) is gone and the keys get its room -->
-        <div class="amtsub"><p id="amtHint" class="amthint">Quick sums work: 300-125+10</p><button type="button" id="planLinkChip" class="plchip" style="display:none" aria-pressed="false"></button></div>
+        <div class="amtsub" id="planLinkSlot"><p id="amtHint" class="amthint">Quick sums work: 300-125+10</p>
+          <div class="pl-linkrow" id="planLinkRow" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13.5l4-4M8.5 15.5l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0M15.5 8.5l1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"/></svg>
+            <span class="pl-linkcopy"><b id="planLinkName"></b><small id="planLinkMeta"></small></span>
+            <button type="button" id="planLinkChip" class="plchip" aria-pressed="false">Link</button>
+          </div>
+        </div>
       </div>
       </div>
+      <fieldset class="pl-adjust" id="planAdjust" hidden>
+        <legend class="sr">Adjust planned payment</legend>
+        <div class="pl-gap" id="planAdjustGap" aria-live="polite"></div>
+        <p>How should this bill be handled?</p>
+        <label><input type="radio" name="planAdjustment" id="planAdjust_partial" value="partial" checked><span><b>Partial payment</b><small id="planAdjustPartialText"></small></span></label>
+        <label><input type="radio" name="planAdjustment" id="planAdjust_this" value="this"><span><b>Just this one</b><small id="planAdjustThisText"></small></span></label>
+        <label><input type="radio" name="planAdjustment" id="planAdjust_following" value="following"><span><b>This one and after</b><small id="planAdjustAfterText"></small></span></label>
+      </fieldset>
       <div class="row rowpair">
         <!-- v73.80: in Pay card mode this cell is "Pay to" (the card being
              paid — f_payto, seeded with the cards); in Spend / Money in it

@@ -1,3 +1,10 @@
+## 2026-12-25 - Linked plan payment amount adjustment
+
+> Can i have it mark paid and when the add expense sheet pops up, if i type in less, theres a question that asks to edit this ine or one after, mockup first. Also that link chip thats tapped to unlink, how to make it neat wrt to the add sheet
+> Ship ut
+
+Interpretation: Approved mockup. In the existing Add expense sheet, show a compact linked-plan row with an explicit Link/Unlink action. For a new linked recurring expense below the outstanding balance, offer Partial payment (default), Just this one, and This one and after; never mutate anything until Save. Count prior linked payments toward the adjusted total. Keep regular plan dates and other overrides, previous occurrences, pot use and nonplan expense behavior intact. Use a combined save and Undo, with synthetic regression coverage. No edits to real financial records or palette. Regression tests cover the exact/partial/one-date/future paths, prior linked payments, moved dates, existing rules, explicit unlink below suggestion range, and combined Undo. Release v76.10.
+
 ## 2026-12-23 - Food-only hero Peek
 
 > Finai peek gero card, the everyday spending replace with food spending only

@@ -2054,12 +2054,22 @@ def main():
           and "histAdd({ k: 'led'," in js
           and 'data-spgo="hist"' in html and 'id="histBody"' in html
           and "'74.74': [" in js)
-    check("v74.73 (boss: 'in add sheet why is there a wide space between date row and the keypad' -> 'go for 2'): the plan-link chip lives in the amount's hint line (.amtsub, fixed height — the hint while empty, the chip once a plan matches, never both); the reserved .plslot above the keypad is gone",
-          '<div class="amtsub"><p id="amtHint" class="amthint">Quick sums work: 300-125+10</p><button type="button" id="planLinkChip"' in html
+    check("v74.73 (boss: 'in add sheet why is there a wide space between date row and the keypad' -> 'go for 2'): the plan-link row lives in the amount hint slot, expanding only for a real link/suggestion (v76.10); never both hint and row, no gap above the keypad",
+          '<div class="amtsub" id="planLinkSlot"><p id="amtHint"' in html
+          and 'id="planLinkRow" hidden' in html and 'id="planLinkChip"' in html
           and 'class="plslot"' not in html
           and "#addSheet .amtsub{position:relative;height:30px;margin-top:4px}" in html
-          and "if (ahint && ahint.style) ahint.style.display = 'none';" in js
+          and "if (ahint && ahint.style) ahint.style.display=ref?'none':'';" in js
           and "'74.73': [" in js)
+    check("v76.10: linked recurring payment mismatch supports partial, this only, or future regular amount; link/unlink explicit; payment, plan and financial metadata persist together, with combined Undo",
+          'id="planAdjust" hidden' in html and 'id="planAdjust_partial" value="partial" checked' in html
+          and 'id="planAdjust_this"' in html and 'id="planAdjust_following"' in html
+          and 'id="planLinkName"' in html and 'id="planLinkMeta"' in html
+          and "function planPaymentPreview(ref, amount)" in js and "function planPaymentOverride(preview, scope)" in js
+          and "db.transaction([STORE_TX,STORE_PLANS,STORE_META],'readwrite')" in js
+          and "function undoAdjustedPayment(t, change)" in js
+          and "PART 124: linked payment amount adjustment" in smoke
+          and "'76.10': [" in js)
     check("v74.72 (boss: 'hunt for date field and see if their ui are aligned to the group'): every .dfield date input is the text-field height (46px — was 48, taller than its Amount neighbour); the Add sheet date has 11px corners like Note (was a 999px pill); All numbers as-of, the Skip card's picker and the Saving-for Pick a date use the labelled date field / a card like their neighbours; a document change listener keeps id+'Label' labels in step",
           ".dfield input[type=date]{height:46px;box-sizing:border-box;margin:0}" in html
           and "#addForm .dfield .dlabel{border-radius:11px;" in html
@@ -2131,7 +2141,7 @@ def main():
           and "'74.62': [" in js)
     check("v74.61 (boss: 'in add expense sheet, remove the note like \"backed - about... after this.\" and such as to keep the keypad stationary. also, if the amount is long, overflow it to another line, make sure the \"= php...\" does not cover it'): updateChargeHint always hides the line, the payoff funder note is off, the plan-link chip lives in an always-reserved .plslot; f_amount is a 1-row textarea fitted by fitAmt (19px .long on two lines, then scrolls) with Enter still submitting; the = hint is its flex sibling",
           "el.style.display = 'none'; el.innerHTML = ''; return;" in js
-          and '<div class="amtsub">' in html  # v74.73 retarget: the chip moved into the amount's hint line (still a fixed slot — the keypad never moves)
+          and '<div class="amtsub" id="planLinkSlot">' in html  # v76.10: compact linked-plan row in the hint slot
           and "#addSheet .amtsub{position:relative;height:30px" in html  # v74.73 retarget
           and "function fitAmt(el) {" in js and "if (input && input.id === 'f_amount') {" in js and "fitAmt(input);" in js  # v74.67 retarget: the block also toggles the hint
           and "#addSheet textarea#f_amount.long{font-size:19px" in html
