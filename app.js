@@ -3402,6 +3402,7 @@
     var t = null;
     for (var i = 0; i < state.txns.length; i++) if (state.txns[i].id === tid) t = state.txns[i];
     if (!t) return;
+    resetAutoCategory();
     editingTxn = t;
     seedCategories();
     var cs = byId('f_category');
@@ -4058,6 +4059,7 @@
     if (openSheetEl && openSheetEl.id === 'numSheet' && baseDirty) commitBaseForm();
     // v71: closing the Add sheet leaves edit mode (title/button back to add).
     if (openSheetEl && openSheetEl.id === 'addSheet') {
+      resetAutoCategory();
       exitTxnEdit();
       salaryCoveragePick = '';
       planAdjustKey=''; planAdjustScope='partial';
@@ -4922,7 +4924,7 @@
   function numBackTap() { numGo(null); }
   function openNumFromSet() { openSheet('numSheet'); numFromSet = true; numBackLabel(); }
   var NUM_GRP_T = { basics: 'Basics', cardrules: 'Card rules', acc: 'Accounts', bud: 'Categories', bov: 'A different budget one month',
-    sal: 'A different salary one month', debt: 'Debts', one: 'One-offs', sink: 'Savings goals', mm: 'Learned from your notes', legacy: 'From before' };
+    sal: 'A different salary one month', debt: 'Debts', one: 'One-offs', sink: 'Savings goals', mm: 'Learned categories', legacy: 'From before' };
   // v74.46 (boss: 'the more section, are they still needed given the commited section has them'):
   // a page can show companion groups under its own (with their heading): Basics
   // carries the one-month salary, Budgets the one-month budget, and "From before"
@@ -5085,19 +5087,8 @@
         '<p class="nv-foot">These were set up before Committed. Move them there so the plan-dues and the hero count them.</p>' +
         '<button type="button" class="nv-move" data-nvmove="1">Move to Bills & plans</button></section>';
     }
-    // Learned merchants (top 4)
-    var learned = learnedMerchantCat(), mmov = merchantOv();
-    var names = Object.keys(learned).sort();
-    if (names.length) {
-      h += '<div class="nv-labrow"><h2 class="nv-lab">Learned from your notes</h2><span>' + names.length + '</span></div><section class="nv-card">' +
-        names.slice(0, 4).map(function (nm) {
-          var st = mmov.blocked[nm] ? ' · blocked' : (mmov.deleted[nm] ? ' · hidden' : '');
-          return '<button type="button" class="nv-row nv-mm" data-nv="mm"><span class="k">' + esc(nm) + '</span><span class="nv-cat">' + esc(learned[nm].cat) + '</span>' +
-            '<span class="v">' + learned[nm].n + '×' + st + '</span><span class="nv-plus" aria-hidden="true">⋯</span></button>';
-        }).join('') +
-        (names.length > 4 ? '<button type="button" class="nv-add nv-more" data-nv="mm">Show ' + (names.length - 4) + ' more</button>' : '') +
-        '</section><p class="nv-foot">Log “jollibee” under Food a couple of times and it’s filed there automatically. Tap one to hide or block it.</p>';
-    }
+    // Learned categories: overview stays compact; the existing drill-in manages each mapping.
+    h += learnedCategoryRowHTML();
     host.innerHTML = h;
     var cmt = host.querySelector('[data-nvcommit]'); // v74.46: -> the Committed tab
     if (cmt) cmt.onclick = function () { closeSheets(); setTab('money'); };
@@ -6451,6 +6442,7 @@
     prefillAdd(am, todayISO(), p.name || 'Saving for');
     var fc = byId('f_category'); if (p.category && fc) { fc.value = p.category; renderAddChips(); }
     state.planLinkRef = { planId: p.id, date: od, name: (ro && ro.name) || p.name, amount: am };
+    chooseCategoryManually();
     updatePlanLinkChip();
   }
   function potUse(pid) {
@@ -6458,6 +6450,7 @@
     prefillAdd(null, todayISO(), p.name || 'From the pot');
     var fc = byId('f_category'); if (p.category && fc) { fc.value = p.category; renderAddChips(); }
     state.planLinkRef = { planId: p.id, date: 'pot', name: p.name, amount: 0 };
+    chooseCategoryManually();
     updatePlanLinkChip();
   }
   // v74.69: the top-ups the pots will ask for inside a window (not yet added, not skipped), capped at each goal
@@ -7266,7 +7259,9 @@
       : (editingKind === 'cash_in' ? 'cash_in' : 'cash_out');
   }
   function setAddMode(m) {
-    addMode = m === 'prepay' ? 'prepay' : (m === 'salary' || m === 'moneyin' ? 'moneyin' : 'spend'); // v73.8: the visible third direction (the v72.45 'salary' mode is its hidden coach-chip entry — both land on the same tab)
+    var previousMode = addMode;
+    addMode = m === 'prepay' ? 'prepay' : (m === 'salary' || m === 'moneyin' ? 'moneyin' : 'spend');
+    if (previousMode !== addMode) resetAutoCategory(); // v73.8: the visible third direction (the v72.45 'salary' mode is its hidden coach-chip entry — both land on the same tab)
     var sb = byId('addModeSpend'), pb = byId('addModePrepay'), mb = byId('addModeMoneyin');
     if (sb) sb.className = 'amb' + (addMode === 'spend' ? ' on' : '');
     if (pb) pb.className = 'amb' + (addMode === 'prepay' ? ' on' : '');
@@ -7297,6 +7292,7 @@
   // existing handler (cashback row, charge hint, plan-link chip) runs as if
   // the select itself was used. Category chips carry a color dot (mlTile).
   function renderAddChips() {
+    paintAutoCategory();
     try {
       if (typeof document === 'undefined' || !document.querySelectorAll) return;
       var rows = document.querySelectorAll('#addForm .chiprow');
@@ -7340,6 +7336,7 @@
     };
   }
   function prefillAdd(amt, dateISO, note, accValue, mode) {
+    resetAutoCategory();
     setAddMode(mode || 'spend');
     var a = byId('f_amount'), dt = byId('f_date'), n = byId('f_note');
     if (a) a.value = amt != null ? String(amt) : '';
@@ -7542,6 +7539,7 @@
     var fc = byId('f_category');
     if (pcat && fc) { fc.value = pcat; renderAddChips(); }
     state.planLinkRef = { planId: pid, date: pdate, name: pname, amount: pamt };
+    chooseCategoryManually();
     updatePlanLinkChip();
   }
   // v73.28 (boss: 'add an option to skip the plan due'): the coach row's
@@ -16109,12 +16107,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.22, live: new Date(2026, 11, 26, 0, 52) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.23, live: new Date(2026, 11, 26, 0, 54) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.23': ['Learned categories now highlight the correct Add expense chip and show when auto-selected. Explicit category choices win. Coach recognizes learned notes with an account suffix. All numbers has a compact Learned categories management row. No past records or AI usage change.'],
     '76.22': ['Swipe left on yellow Coach suggestions or tap Dismiss. Undo restores the suggestion; otherwise it stays hidden for the current salary cycle. Due rows, critical warnings and the ledger stay unchanged.'],
     '76.21': ['Coach chat uses content-sized user bubbles and wider replies, with readable plan names and dates and intact currency amounts. Existing messages, chat actions and financial data are unchanged.'],
     '76.20': ['Home Coach gives a short, actionable local note with essential warnings and a useful detail instead of repeated or roasty prose. Existing financial calculations, due controls and full chat remain unchanged.'],
@@ -18018,15 +18017,15 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     return { deleted: (v && v.deleted) || {}, blocked: (v && v.blocked) || {} };
   }
   function learnedMerchantCat() {
-    var counts = {};
+    var counts = Object.create(null);
     (state.txns || []).forEach(function (t) {
       var nm = normMerchant(t.note);
       var cat = String(t.category || '').trim();
       if (!nm || !cat) return;
-      var c = (counts[nm] = counts[nm] || {});
+      var c = (counts[nm] = counts[nm] || Object.create(null));
       c[cat] = (c[cat] || 0) + 1;
     });
-    var out = {};
+    var out = Object.create(null);
     Object.keys(counts).forEach(function (nm) {
       var total = 0, best = null, bestN = 0;
       Object.keys(counts[nm]).forEach(function (cat) {
@@ -18034,22 +18033,48 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         if (counts[nm][cat] > bestN) { bestN = counts[nm][cat]; best = cat; }
       });
       // only learn what is certain: at least 2 logs and a clear majority
-      if (best && bestN >= 2 && bestN * 2 >= total) out[nm] = { cat: best, n: bestN };
+      if (best && bestN >= 2 && bestN * 2 > total) out[nm] = { cat: best, n: bestN };
     });
     return out;
   }
   function effectiveMerchantMap() {
-    var learned = learnedMerchantCat(), ov = merchantOv(), out = {};
+    var learned = learnedMerchantCat(), ov = merchantOv(), out = Object.create(null);
     Object.keys(learned).forEach(function (nm) {
-      if (!ov.deleted[nm] && !ov.blocked[nm]) out[nm] = learned[nm];
+      if (!(Object.prototype.hasOwnProperty.call(ov.deleted,nm) && ov.deleted[nm]) &&
+          !(Object.prototype.hasOwnProperty.call(ov.blocked,nm) && ov.blocked[nm])) out[nm] = learned[nm];
     });
     return out;
   }
-  function merchantCatFor(note) {
-    var nm = normMerchant(note);
+  // Exact note takes precedence. A lower-confidence, account-stripped alias
+  // may be supplied by chat, but does not bypass an explicit hidden/blocked note.
+  function merchantCatFor(note, fallbackNote) {
+    var nm = normMerchant(note), alt = normMerchant(fallbackNote);
     if (!nm) return null;
-    var e = effectiveMerchantMap()[nm];
-    return e ? e.cat : null;
+    var ov = merchantOv(), map = learnedMerchantCat();
+    var flagged = function (name) {
+      return Object.prototype.hasOwnProperty.call(ov.deleted,name) && ov.deleted[name] ||
+        Object.prototype.hasOwnProperty.call(ov.blocked,name) && ov.blocked[name];
+    };
+    if (flagged(nm)) return null;
+    if (map[nm]) return map[nm].cat;
+    if (!alt || alt === nm || flagged(alt)) return null;
+    // If this exact note has history but no confident mapping, abstain rather
+    // than overriding conflicting past choices with a shorter merchant match.
+    var candidate = map[alt] ? map[alt].cat : null;
+    if (candidate && (state.txns || []).some(function(t){
+      var cat = String(t.category || '').trim();
+      return normMerchant(t.note) === nm && cat && cat !== candidate;
+    })) return null;
+    return candidate;
+  }
+  function learnedCategoryRowHTML() {
+    var n = Object.keys(effectiveMerchantMap()).length;
+    // Count disabled mappings separately so users can still recover them in Manage.
+    var total = Object.keys(learnedMerchantCat()).length;
+    return '<div class="nv-labrow"><h2 class="nv-lab">Auto-categorization</h2></div><section class="nv-card">' +
+      '<button type="button" class="nv-row nv-mm-summary" data-nv="mm"><span class="nv-ic" aria-hidden="true">↗</span>' +
+      '<span class="nv-main"><b>Learned categories</b><small>' + n + ' ' + (n === 1 ? 'match' : 'matches') +
+      (total > n ? ' · ' + (total-n) + ' inactive' : '') + ' · Manage</small></span><span class="nv-plus" aria-hidden="true">›</span></button></section>';
   }
   function toggleMerchantFlag(nm, flag) {
     commitIfDirtyBase(); // v71: renderBaseEditor below wipes the form — commit first
@@ -18060,16 +18085,35 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     renderBaseEditor();
   }
   var SHADOW_KEY = 'shadowLog'; // v75.89: the v68 answering-path log is gone; old copies are deleted at boot
-  // Add-sheet prefill: only when nothing is selected yet (Unsorted) and the
-  // learned category is still one of the real budget options.
+  // Transient inference follows the note until the user explicitly chooses
+  // a category (including Unsorted); never rewrite existing/edit/plan choices.
+  var autoCatValue = null, autoCatManual = false;
+  function paintAutoCategory() {
+    var hint = byId('autoCatHint'), sel = byId('f_category');
+    if (hint) hint.hidden = !(sel && autoCatValue !== null && !autoCatManual && !editingTxn &&
+      addMode === 'spend' && !state.planLinkRef && sel.value === autoCatValue);
+  }
+  function resetAutoCategory() {
+    var sel = byId('f_category');
+    if (sel && autoCatValue !== null && sel.value === autoCatValue) sel.value = '';
+    autoCatValue = null; autoCatManual = false;
+    paintAutoCategory();
+  }
+  function chooseCategoryManually() {
+    autoCatValue = null; autoCatManual = true;
+    paintAutoCategory();
+  }
   function autoCatFromNote(noteEl) {
     var sel = byId('f_category');
-    if (!sel || sel.value) return;
-    var cat = merchantCatFor(noteEl.value);
-    if (!cat) return;
-    for (var i = 0; i < sel.options.length; i++) {
-      if (sel.options[i].value === cat) { sel.value = cat; return; }
-    }
+    if (!sel) return;
+    if (addMode !== 'spend' || editingTxn || state.planLinkRef || autoCatManual) { paintAutoCategory(); return; }
+    if (autoCatValue !== null && sel.value !== autoCatValue) { chooseCategoryManually(); return; }
+    if (autoCatValue === null && sel.value) return;
+    var cat = merchantCatFor(noteEl.value), valid = false;
+    if (cat) for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === cat) { valid = true; break; }
+    autoCatValue = valid ? cat : null;
+    sel.value = valid ? cat : '';
+    paintAutoCategory();
   }
   // v68 item 9: the active coach alerts, for the chat's dynamic chips
   // v69: + prepayDay / topCat so the standing chips derive from the stored
@@ -18792,7 +18836,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (noteEl) noteEl.addEventListener('input', function () {
       var previousCategory = byId('f_category').value;
       autoCatFromNote(noteEl);
-      if (byId('f_category').value !== previousCategory) renderSalaryCoverage();
+      if (byId('f_category').value !== previousCategory) { renderAddChips(); renderSalaryCoverage(); }
       updatePlanLinkChip();
     });
     // v73.53: the cashback row follows the Paid-with pick (a card in Money in
@@ -18802,7 +18846,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // v73.17: the plan-link chip — the four fields that feed the
     // suggestion all re-run it (the chip is a SUGGESTION until tapped)
     var catEl = byId('f_category');
-    if (catEl) catEl.addEventListener('change', function () { updatePlanLinkChip(); renderSalaryCoverage(); });
+    if (catEl) catEl.addEventListener('change', function () { chooseCategoryManually(); updatePlanLinkChip(); renderSalaryCoverage(); renderAddChips(); });
     var dtEl2 = byId('f_date');
     if (dtEl2) dtEl2.addEventListener('change', function () { updatePlanLinkChip(); renderSalaryCoverage(); });
     var salaryCoverageEl = byId('f_salaryCycle');
@@ -18810,7 +18854,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var plc = byId('planLinkChip');
     if (plc) plc.onclick = function () {
       if (state.planLinkRef) state.planLinkRef=null;
-      else state.planLinkRef=planLinkSug ? Object.assign({},planLinkSug) : null;
+      else { state.planLinkRef=planLinkSug ? Object.assign({},planLinkSug) : null; if (state.planLinkRef) chooseCategoryManually(); }
       planAdjustKey=''; planAdjustScope='partial'; updatePlanLinkChip();
     };
     ['partial','this','following'].forEach(function(scope){

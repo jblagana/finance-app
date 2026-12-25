@@ -1609,6 +1609,12 @@ button.plchip{border-radius:11px;min-height:44px}
 .nv-row svg{flex:none;color:var(--mut)}
 .nv-plus{flex:none;width:20px;text-align:center;color:var(--acc);font-size:20px;font-weight:500;line-height:1}
 .nv-mm .nv-plus{color:var(--mut);font-size:18px}
+.nv-mm-summary .nv-main{min-width:0;flex:1;display:flex;flex-direction:column;text-align:left;gap:4px}
+.nv-mm-summary .nv-main small{font-size:12px;color:var(--mut);font-weight:400}
+.nv-mm-summary .nv-ic{font-size:17px;color:var(--ok)}
+.auto-cat-label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#autoCatHint{font-size:11px;color:var(--ok);font-weight:600;white-space:nowrap}
+#autoCatHint[hidden]{display:none}
 .nv-cat{flex:none;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--card2)}
 .nv-acc{min-height:64px;gap:12px}
 .nv-over{color:var(--bad);font-weight:700} /* v74.55: a card over its limit */
@@ -2670,7 +2676,7 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
              setAddMode (the f_category select stays in Spend/Money-in;
              f_payto is hidden there). -->
         <div>
-          <label for="f_category" id="f_categoryLabel">Category</label>
+          <div class="auto-cat-label"><label for="f_category" id="f_categoryLabel">Category</label><span id="autoCatHint" role="status" hidden>✓ Auto-selected</span></div>
           <select id="f_category"><option value="" selected>Unsorted</option></select>
           <label for="f_paywith" id="f_paywithLabel" style="display:none">From</label>
           <select id="f_paywith" style="display:none"><option value="CASH::Cash" selected>Cash</option></select>

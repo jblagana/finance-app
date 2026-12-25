@@ -1,3 +1,13 @@
+## 2026-12-26 - Visible automatic categories (C)
+
+> Whats the use of thise learned words
+> Auto categorization doesnt work in the current ui, live check. Then mockuos for all 3
+> Ship all
+
+Interpretation: Approved C. Correct the live bug where the hidden category changes but the chip stays Unsorted, and chat misses the learned category when an account is appended. Inferred categories visually update, manual selections win, and inference clears on changing an unmatched note. Existing exact/blocked mappings respected; no AI calls or past record changes. Use one compact management row in All numbers.
+
+Status: v76.23; focused learned category UI and chat regression plus all release gates passed. Financial data unchanged.
+
 ## 2026-12-26 - Coach dismissible suggestions (B)
 
 > Make those yellow highlights jn coach note swipable to the left to clear
