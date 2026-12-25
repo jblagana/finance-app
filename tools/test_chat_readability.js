@@ -5,7 +5,7 @@ const path = require('node:path');
 global.window=global;
 global.localStorage={getItem:()=>null,setItem(){},removeItem(){}};
 global.window.FinApp={
-  planWindowTotal:()=>({items:[]}),merchantCatFor:()=>null,
+  planWindowTotal:()=>({items:[{planId:'internet',name:'Internet',date:'2000-01-01',amount:499.50}]}),merchantCatFor:()=>null,
   insightsData:()=>({freeNet:1200,cycleDaysLeft:10}),
   cycleProjection:()=>({planShare:2499.50,planCount:2,planItems:[]}),
   planOccurrences:p=>[p.date],planCurrent:p=>({name:p.name,amount:p.amount})
@@ -18,7 +18,7 @@ const ctx={
   eff:{cards:[], cash:{accounts:[],total:1200,free:1200},floor:0,prepay_day:14,month:'2026-12',obligations:{debts:[],one_offs:[]}},
   base:{budgets:{},salary:25000,accounts:[],debts:{}},txns:[],at:new Date().toISOString(),
   plans:[{name:'<Long professional development fund>',amount:12345.67,kind:'goal',repeat:'monthly',date:'2099-01-15'},
-         {name:'Internet',amount:499.50,date:'2000-01-01'}]
+         {id:'internet',name:'Internet',amount:499.50,date:'2000-01-01'}]
 };
 const r=C.handle('show my plans',ctx);
 assert.equal(r.__path,'rule:intentPlanList');

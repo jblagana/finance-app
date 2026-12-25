@@ -952,23 +952,43 @@
     if (!plans.length) {
       return { html: block('Plans', line('Nothing planned yet.'), 'Try: “plan: shoes 1,500 on the 20th”', 'good') + freshness(ctx) };
     }
-    // v75.14: each plan by its NEXT date and the amount it is now (it listed the first-ever date, Sep 15 for a Nov due),
-    // repeats named; the total is what this cycle's plans still need (the same number as Committed)
+    // Use the same occurrence-level unpaid rows as Committed. The plan
+    // definition stays in history after paying it; its original date is
+    // not proof that money is still owed. Match by ID, never by name.
     var hnP = heroNums(), pP = hnP && hnP.p, todayP = todayISO();
+    var openByPlan = Object.create(null);
+    var dueWindow = F.planWindowTotal({ start: '0001-01-01', end: '9999-12-31' });
+    ((dueWindow && dueWindow.items) || []).forEach(function (x) {
+      var id = String(x.planId);
+      if (!openByPlan[id] || x.date < openByPlan[id].date) openByPlan[id] = x;
+    });
     var rowsP = plans.map(function (p) {
-      var occ = (p.repeat && F.planOccurrences) ? (F.planOccurrences(p) || []) : [String(p.date)];
-      var nd = occ[0] || String(p.date);
-      ((pP && pP.planItems) || []).forEach(function (x) { if (x.name === p.name && x.date < nd) nd = x.date; }); // an unpaid past due this cycle comes first
-      var lateP = nd < todayP;
-      var cur = F.planCurrent ? F.planCurrent(p) : { name: p.name, amount: p.amount };
+      var goal = p.kind === 'goal', nd, nm, amount, partial = false;
+      if (!goal) {
+        var due = openByPlan[String(p.id)];
+        if (!due) return null; // all occurrences paid or skipped; retained in Committed
+        nd = due.date; nm = due.name || p.name; amount = due.amount; partial = !!due.partial;
+      } else {
+        var occ = p.repeat && F.planOccurrences ? (F.planOccurrences(p) || []) : [String(p.date)];
+        occ = occ.filter(function (d) { return !F.resolveOccurrence || !F.resolveOccurrence(p, d).skip; });
+        if (!occ.length && !p.repeat) return null;
+        nd = occ[0] || String(p.date);
+        var cur = F.planCurrent ? F.planCurrent(p) : { name: p.name, amount: p.amount };
+        nm = cur.name || p.name; amount = cur.amount;
+        if (!p.repeat && F.findPaidTxn) {
+          var gp = F.findPaidTxn({}, { planId: p.id, date: nd, name: nm, amount: amount });
+          if (gp && Number(gp.amount) >= Number(amount) - 0.005) return null;
+        }
+      }
+      var lateP = !goal && nd < todayP;
       var per = p.repeat ? ({ daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly') : 'one-off';
-      var meta = whenLabel(nd) + ' · ' + per + (p.kind === 'goal' ? ' · saving for' : '') + (lateP ? ' · overdue' : '');
-      return { d: nd, html: '<div class="kv c-plan-row"><span class="k"><span class="c-plan-title">' + esc(cur.name || p.name) + '</span>' +
-        '<span class="c-plan-meta' + (lateP ? ' late' : p.kind === 'goal' ? ' goal' : '') + '">' + esc(meta) + '</span></span>' +
-        '<b class="c-plan-amount">' + money(cur.amount) + '</b></div>' };
-    }).sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
-    var h = block('Your plans · ' + plans.length,
-      rowsP.map(function (x) { return x.html; }).join('') +
+      var meta = whenLabel(nd) + ' · ' + per + (goal ? ' · saving for' : '') + (partial ? ' · partly paid' : '') + (lateP ? ' · overdue' : '');
+      return { d: nd, html: '<div class="kv c-plan-row"><span class="k"><span class="c-plan-title">' + esc(nm) + '</span>' +
+        '<span class="c-plan-meta' + (lateP ? ' late' : goal ? ' goal' : '') + '">' + esc(meta) + '</span></span>' +
+        '<b class="c-plan-amount">' + money(amount) + '</b></div>' };
+    }).filter(Boolean).sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
+    var h = block('Your plans · ' + rowsP.length,
+      (rowsP.length ? rowsP.map(function (x) { return x.html; }).join('') : line('No outstanding plans.')) +
       (pP ? '<div class="kv c-plan-row c-plan-total"><span class="k">Still to pay this cycle</span><b class="c-plan-amount">' +
         money(pP.planShare) + '<span class="c-plan-count">' + pP.planCount + ' due</span></b></div>' : ''),
       null, null);
