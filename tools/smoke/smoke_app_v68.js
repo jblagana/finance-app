@@ -3059,7 +3059,7 @@ waitReady().then(async function (F) {
       ok(html40.indexOf('quick sums like 300-125+10') >= 0, 'v73.97: the quick-sums clause survives in the Your-numbers sheet');
       ok(html40.indexOf('For full free-cash math, add your numbers in') >= 0, 'v73.97: the empty-Ledger onboarding pointer survives');
       // the notes that answer real questions are untouched
-      ok(html40.indexOf('only your question leaves this phone') >= 0, 'v73.97: the remote-coach privacy note is untouched');
+      ok(html40.indexOf('Shares questions, recent chat, draft changes and financial summaries') >= 0 && html40.indexOf('with your selected provider, via your Worker if selected') >= 0, 'v73.97/v76.19: the remote-coach privacy disclosure remains accurate');
       ok(html40.indexOf('stored only on this device') >= 0, 'v73.97: the BYO-key privacy note is untouched');
       ok(html40.indexOf('the server only stores scrambled data') >= 0, 'v73.97/v75.89: the Cloud sync mechanics note is there (the gist page is gone)');
 

@@ -254,13 +254,38 @@
     var inCooldown = remoteFailAt !== 0 && (Date.now() - remoteFailAt < REMOTE_COOL_MS);
     return remoteEnabled() && sharing() && room() && remoteConfigured() && online && !inCooldown;
   }
+  function paintConnectionStatus(on) {
+    var title=byId('aiStatusTitle'), note=byId('aiRemoteNote');
+    if(!title && !note) return;
+    var label='Local only', detail='', style='';
+    if(!remoteConfigured()) detail='Save a connection below to use online coaching.';
+    else if(!remoteEnabled()) detail='Online coach is off.';
+    else if(!sharing()) detail='Allow financial sharing to use online coaching.';
+    else if(!room()){label='Online paused';detail='Daily budget reached or unavailable.';style=' paused';}
+    else if(!on){
+      label='Online unavailable';style=' paused';
+      detail=(typeof navigator !== 'undefined' && navigator.onLine === false) ? 'Device is offline.' : 'Recent connection failed. Try again shortly.';
+    }
+    else {
+      label='Online available';style=' on';
+      detail=new URL(active().url).host+' · on demand';
+      if(budgetNotice===dayKey())detail+=' · Last request would exceed the budget. Try a shorter question.';
+    }
+    if(title){
+      if(title.textContent!==label)title.textContent=label;
+      if(title.className!=='coach-status-title'+style)title.className='coach-status-title'+style;
+    }
+    if(note && note.textContent!==detail)note.textContent=detail;
+  }
   function refreshLed() {
     var led = byId('coachLed');
-    if (!led) return;
     var on = remoteAvailable();
-    led.className = 'coach-led' + (on ? ' on' : '');
-    led.setAttribute('title', on ? 'Online coach: available' : 'Online coach: not available');
+    if(led){
+      led.className = 'coach-led' + (on ? ' on' : '');
+      led.setAttribute('title', on ? 'Online coach: available' : 'Online coach: not available');
+    }
     var hl = byId('hdLed'); if (hl) hl.className = 'hd-led' + (on ? ' on' : ''); // v74.24 look upgrade: the header button's LED mirrors it
+    paintConnectionStatus(on);
   }
 
   // Generation is a remote call to the online coach, nothing more. If it's
@@ -300,13 +325,10 @@
     },function(e){end(e.message,false);});
   }
   function refreshRemoteNote() {
-    var rc=byId('aiRemoteToggle'), rn=byId('aiRemoteNote');
+    var rc=byId('aiRemoteToggle');
     if(rc)rc.checked=remoteEnabled();
     var permission=byId('aiShare');
     if(permission){permission.disabled=!remoteConfigured();permission.checked=remoteConfigured() && sharing();}
-    if(rn)rn.textContent=!remoteConfigured()?'Local rules only. Save a connection below before enabling sharing.':
-      !remoteEnabled()?'Online coach is off.':!sharing()?'Local rules only. Allow sharing to use online coaching.':
-      !room()?'Online paused by the daily budget.':budgetNotice===dayKey()?'Last request would exceed the remaining budget. Try a shorter question.':'Active connection · '+new URL(active().url).host;
     paintUsage(); refreshLed();
   }
   function bindSettings() {

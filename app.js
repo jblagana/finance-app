@@ -15994,12 +15994,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.18, live: new Date(2026, 11, 25, 23, 41) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.19, live: new Date(2026, 11, 25, 23, 44) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.19': ['Coach settings now show online availability first, group chat, privacy and connection controls, and accurately explain that Home notes stay local. Online coaching still requires explicit consent.'],
     '76.18': ['Owed Manage link now puts connection status, unsent updates, last check and Check now first. Sharing privacy and disconnect are separate. Sync behavior and confirmation are unchanged.'],
     '76.17': ['Savings pot details are more compact: grouped repayments, a clear next top-up, the latest four history entries with expandable older entries, and plan actions in the overflow menu. Balances and accounting rules are unchanged.'],
     '76.16': ['Committed → Saving for now shows savings pots as tappable two-column tiles with solid piggy-bank glyphs, balances and progress. Open a pot for its existing actions and history. One-off savings, auto top-ups, and reserve calculations are unchanged.'],
