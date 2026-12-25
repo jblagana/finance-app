@@ -2489,8 +2489,8 @@ def main():
           and "PART 55: v74.15 - entries the balance already holds" in smoke
           and "'74.15': [" in js)
     check("v74.14 (logic review #4): no empty Undo. reconSave snapshots base / overlay (+ sig, splits) / money log before the first write and the Reconciled toast's Undo files it back (restoreReconSnapshot — a direct restore, not saveBase, which would re-zero the restored overlay); savePlanOccurrence's two Updated toasts restore a pre-edit copy (restorePlanCopy); the clamp warning is folded into the Reconciled toast (a separate toast was overwritten in the same tick and its Undo was empty). Smoke PART 54 (7)",
-          "function restoreReconSnapshot(prev) {" in js
-          and "restoreReconSnapshot(reconPrev);" in js
+          "function restoreReconSnapshot(prev, quietHistory) {" in js
+          and "restoreReconSnapshot(reconPrev);" in js and "restoreReconSnapshot(priorNumbers, true);" in js
           and "function restorePlanCopy(p, prev) {" in js
           and js.count("restorePlanCopy(p, planPrev);") == 3  # v75.05: + the new-Repeats Undo (savePlanRepeat)
           and "clamped to its credit limit" in js

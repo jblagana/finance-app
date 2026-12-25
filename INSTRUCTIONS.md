@@ -1,3 +1,12 @@
+## 2026-12-25 - Undo a History restoration
+
+> When i resrore an entry from history, does it have undo button if i change my mind and un restore it
+> Ship that
+
+Interpretation: Every restorable History item (plan, deleted ledger item, numbers/settings) gets the standard Undo toast. Reverse only the successful restoration, re-open original History record, and refuse a stale Undo after another financial edit. A newly deleted transfer stores/restores both legs together; never restore an incomplete legacy transfer as a lone leg. Preserve existing sync tombstones and exact balances. Synthetic fixtures only.
+
+Status: v76.15. Full release gates and focused synthetic restore/Undo tests passed for plan additions/edits/deletions, ledger entries, paired moves, numbers/settings, and rejection of stale undo. Existing real records unchanged.
+
 ## 2026-12-25 - No background AI calls
 
 > Whic can we remove for it not to consume tokens unless i talk to it
