@@ -1,3 +1,13 @@
+## 2026-12-26 - Coach plan list payment truth
+
+> Why that red entry stil there
+> Refer to my latest json
+> fixit
+
+Interpretation: Coach's Show my plans treated old plan dates as overdue regardless of payment. Use the same linked-payment, resolved-date, skipped-occurrence and remainder calculation as Committed. Hide fully paid/closed one-offs and fully resolved series from the active list; preserve records and history. Partials show the actual remainder, future recurring occurrences move forward, same-name plans stay independent, and saving goals are not overdue bills.
+
+Status: v76.25; focused regression reproduced and fixed the false overdue entry; all release gates passed. Financial records are unchanged.
+
 ## 2026-12-26 - Compact assistant bubble and Markdown replies
 
 > For chatbbubbles, use the old width for assistant bubble, justmake a workaround to keep it neatly presented. Alsomake the teplies more concise and in markdown rendering
