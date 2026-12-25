@@ -5243,6 +5243,57 @@ waitReady().then(async function (F) {
           ok(val125(repaid125.current,'d125')===1000 && val125(repaid125.pots,'d125')===1000,'repaying a draw restores earlier held pot money, not new scheduled savings');
         }
       } finally { put121(old125); st.cbDeductOpen=flags125[0];st.cbSaveOpen=flags125[1];st.cbPotsOpen=flags125[2];st.cbOlderSaveOpen=flags125[3];st.cycleMode=flags125[4];st.cycleOff=flags125[5]; }
+      // PART 126: Wallet statement bill is cycle-scoped and payment-aware.
+      console.log('\n== PART 126: Wallet statement bill ==');
+      var old126=grab121();
+      try {
+        var card126={name:'Card A',kind:'card',billing_day:15,due_day:5,value:8240,limit:30000};
+        var tx126=[{id:'p126-old',kind:'card_payment',account:'Card A',date:'2026-12-20',amount:500}];
+        ok(typeof F.makeCardBillOverride==='function','cycle bill override builder exists');
+        if(F.makeCardBillOverride){
+          card126.due_bill=F.makeCardBillOverride(card126,tx126,{},'2026-12-25',4000);
+          ok(F.cardDueData(card126,tx126,{},'2026-12-25',8240).due===4000,'existing payments not deducted again');
+          tx126.push({id:'p126-new',kind:'card_payment',account:'Card A',date:'2026-12-26',amount:1000});
+          tx126.push({id:'p126-other',kind:'card_payment',account:'Card B',date:'2026-12-26',amount:999});
+          ok(F.cardDueData(card126,tx126,{},'2026-12-26',7240).due===3000,'subsequent payment reduces only its card bill');
+          ok(F.cardDueData(card126,tx126,{},'2026-12-25',8240).due===4000,'future dated payment does not reduce today');
+          tx126[1].amount=1500;
+          ok(F.cardDueData(card126,tx126,{},'2026-12-26',6740).due===2500,'editing payment updates amount once');
+          tx126[1].amount=6000;
+          ok(F.cardDueData(card126,tx126,{},'2026-12-26',2240).due===0,'overpayment clamps remaining bill to zero');
+          tx126.splice(1,1);
+          ok(F.cardDueData(card126,tx126,{},'2026-12-26',8240).due===4000,'deleting payment restores remaining bill');
+          var roll126=F.cardDueData(card126,tx126,{},'2027-01-15',8240);
+          ok(!roll126.manual && roll126.due===8240,'new statement automatically returns to auto');
+          var legacy126={edited:'2026-12-20T00:00:00.000Z',accounts:[Object.assign({},card126,{due_bill:null,due_override:1234})]};
+          F.migrateCardDays(legacy126);
+          ok(!('due_override' in legacy126.accounts[0]) && F.cardDueData(legacy126.accounts[0],[],legacy126,'2026-12-25',8240).due===1234 && !F.cardDueData(legacy126.accounts[0],[],legacy126,'2027-01-15',8240).manual,'legacy bill anchored to saved cycle, not forever');
+          var cur126=F.todayISO(), day126=Number(cur126.slice(-2));
+          st.base.accounts=[{name:'Card A',kind:'card',billing_day:day126,due_day:5,value:8240,limit:30000},{name:'Cash',kind:'debit',value:30000}];
+          st.txns=[];st.plans=[]; await F.saveBase(st.base,{skipAdjustment:true});
+          var pre126=F.effectiveSnap(), log126=st.moneyLog.length;
+          ok(F.reconCardHTML().includes('data-cardbill=') && !F.reconCardHTML().includes('data-recon="Card A"><div class="lnnm">Card A</div>'),'Wallet exposes a separate bill action');
+          F.histCheck();
+          F.walletBillStart('Card A');
+          ok(F.reconCardHTML().includes('walletBillInput'),'tapping a bill opens its separate editor');
+          byIdStub('walletBillInput').value='4000';
+          byIdStub('walletBillSave').onclick(); await sleep(100);
+          ok(F.cardDueThisCycle(st.base.accounts[0]).due===4000 && F.cardDueThisCycle(st.base.accounts[0]).manual,'Wallet save sets statement bill');
+          ok(close(F.effectiveSnap().cash.free,pre126.cash.free) && close(F.effectiveSnap().card_owed,pre126.card_owed) && st.moneyLog.length===log126,'bill save never adjusts balances or ledger');
+          ok(F.reconCardHTML().includes('Manual'),'Wallet shows manual provenance');
+          ok(F.histList().some(function(h){return h.t.includes('Card A') && h.t.includes('bill');}),'History names the card bill change');
+          F.renderBaseEditor();
+          var read126=F.readBaseForm(), keep126=(read126.accounts||[]).find(function(a){return a.name==='Card A';});
+          ok(keep126 && keep126.due_bill && keep126.due_bill.amount===4000 && !byIdStub('baseBody').innerHTML.includes('data-r="duo"'),'Settings no longer has bill input and preserves the Wallet bill');
+          var agreed126=cp121(st.base), local126=cp121(agreed126), remote126=cp121(agreed126);
+          local126.edited='2026-12-25T12:00:00Z'; local126.accounts[0].due_bill.amount=3800;
+          remote126.edited='2026-12-25T13:00:00Z'; remote126.accounts[0].value=8000;
+          var merged126=F.syncMerge({base:local126},{base:remote126},{base:agreed126,recon:[]}).base;
+          ok(merged126.accounts[0].due_bill.amount===3800 && merged126.accounts[0].value===8000,'remote balance edit and local bill correction survive sync together');
+          F.walletBillStart('Card A'); byIdStub('walletBillAuto').onclick(); await sleep(100);
+          ok(!F.cardDueThisCycle(st.base.accounts[0]).manual,'Use auto removes override');
+        }
+      } finally { put121(old126); }
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);

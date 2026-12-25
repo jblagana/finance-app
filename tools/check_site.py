@@ -1835,15 +1835,15 @@ def main():
           # (2) the settings fix: days are 1..31 (the wip 1..28 cap is gone)
           and "if (bd >= 1 && bd <= 31) acc.billing_day = bd;" in js
           and "if (ud >= 1 && ud <= 31) acc.due_day = ud;" in js
-          and "if (oi && String(oi.value || '').trim() !== '') acc.due_override = numVal(oi, true);" in js
-          and "data-r=\"billing\"" in js and "data-r=\"dued\"" in js and "data-r=\"duo\"" in js
+          and "acc.due_bill = cloneObj(priorCard.due_bill);" in js
+          and "data-r=\"billing\"" in js and "data-r=\"dued\"" in js and "data-cardbill=" in js and "data-r=\"duo\"" not in js
           # (3) the ±5-day window AROUND the billing date (boss mod)
           # v73.90 retarget: the +-5 day window now crosses month boundaries
           # (addDays) - a billing date of 30 has a window ending in the NEXT
           # month, not clamped to the 31st of the billing month
           and "var winStart = isoAdd(prevBillDate, -5);" in js and "var winEnd = prevBillDate;" in js  # v74.82 retarget: the window is the 5 days UP TO the latest cut (the billing cycle)
           # (4) the auto due: balance minus next-cycle charges, override wins
-          and "due: manual ? r2(Number(card.due_override)) : r2(Math.max(0, bal - nextCycle))," in js
+          and "due: remaining, autoDue: autoDue," in js and "override.cut === prevBillDate" in js and "cardBillPaid(card, txns, prevBillDate, today, override.after)" in js
           # (5) the ledger pill + its binding (tap toggles, no row editor)
           and "data-cycletag=" in js and "var cy = body.querySelectorAll('[data-cycletag]');" in js
           and "if (t.cycle === 'next') delete t.cycle; else t.cycle = 'next';" in js  # v74.82 retarget: 'next' = posted after the cut
@@ -2048,7 +2048,7 @@ def main():
           and "'74.75': [" in js)
     check("v74.74 (boss: 'a central history record for every changes made such as moving or skipping or reconciling ... restore' -> boards 15/15b -> 'go'): emit runs histCheck — plan and base changes are diffed against the last snapshot and recorded with plain titles (histPlanTitle / histBaseTitle, a reconcile names its account), a change that reverses the newest entry marks it undone; ledger deletes are recorded (deleteTxnFromLog); Restore (histRestore): plans any time (asks if changed since), numbers only the latest with no entries since, a deleted entry comes back; imports / sync pulls are muted (one 'Imported a backup' entry); Settings -> History lists it all (filters, day groups, details)",
           "try { histCheck(); } catch (e) { console.warn('history', e); }" in js
-          and "function histCheck() {" in js and "function histRestore(id) {" in js and "function renderHistory() {" in js
+          and "function histCheck(force) {" in js and "histCheck(true); emit('snap');" in js and "function histRestore(id) {" in js and "function renderHistory() {" in js
           and "function histPlanTitle(b, a) {" in js and "function histBaseTitle(b0, b1, newRows) {" in js
           and "else if (m.key === 'hist') { histList = Array.isArray(m.value) ? m.value : []; }" in js
           and "histAdd({ k: 'led'," in js

@@ -1,3 +1,14 @@
+## 2026-12-25 - Wallet statement bill
+
+> If i add a cycle due for a cc in settings, does it have unintended consequemces and does it log in history
+> I want it out of settings, can we have in wallet instead show mockup
+> Cleaner options
+> Ship c
+
+Interpretation: Approved option C: under each card's editable total balance, show its own due date and editable remaining bill. Remove due amount from Settings, retain billing and due day settings. Manual amount is tied to the current statement cut, automatically reduced by subsequent posted payments and returns to auto at the next cut. Provide Use auto, save and cancel with History record; no balance adjustment or transaction. Preserve existing overrides conservatively during migration; preserve current card settings when edited. Use synthetic tests only.
+
+Status: implemented; regression coverage for payment deduction, expiry, reversal, legacy migration, Wallet save, History, Settings preservation and concurrent sync. Release v76.13: full release gates passed. No production records edited.
+
 ## 2026-12-25 - Split Home hero savings tally
 
 > Also the tallies in hero card, separate the saving for (this cycle) from whats already in the pot

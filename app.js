@@ -1449,8 +1449,6 @@
   function reconCardHTML() {
     var d = reconData();
     if (!d || (!d.hasCards && !d.hasCash)) return null;
-    var cc = ccDue();
-    var dueLbl = cc ? dayMonth(cc.dueDate) : '';
     var open = reconOpen || !!(reconState && reconState.touch) || !!(openSheetEl && openSheetEl.id === 'liveSheet'); // v75.75: always open in the sheet
     var h = '<section class="card ln' + (open ? '' : ' folded') + '">'
       + '<div class="lnhead" id="lnHead"><h2 style="margin-top:0">Wallet</h2><span class="lnchev' + (open ? ' open' : '') + '">\u25b8</span></div>'
@@ -1464,8 +1462,10 @@
       h += '<div class="lngrp">Cards' + (lSum > 0 ? ' · ' + lnPct(uSum / lSum * 100) + ' used of ' + lnMoney0(lSum) : '') + '</div>';
       d.cards.forEach(function (c) {
         var u = lnUtil(c);
+        var bill = cardDueThisCycle(walletCard(c.name));
         h += reconRowHTML({ id: c.name, name: c.name, live: c.live, bar: u ? u.bar : '',
-          sub2: u ? u.sub + (dueLbl ? ' · due ' + dueLbl : '') : 'limit ' + money(c.limit) + (dueLbl ? ' · due ' + dueLbl : '') });
+          sub2: u ? u.sub : 'limit ' + money(c.limit), bill: bill });
+        if (billEdit && billEdit.name === c.name && bill) h += walletBillEditor(c, bill);
       });
     }
     if (d.hasCash) {
@@ -1524,6 +1524,19 @@
     });
     // v73.85: the actions render inside the card (reconGoBtn / reconCancelBtn)
     // — the floating band's ids are gone.
+    el.querySelectorAll('[data-cardbill]').forEach(function (btn) {
+      btn.onclick = function (ev) { ev.stopPropagation(); walletBillStart(btn.getAttribute('data-cardbill')); };
+    });
+    var bi = byId('walletBillInput');
+    if (bi) bi.oninput = function () { if (billEdit) billEdit.raw = bi.value; };
+    var bs = byId('walletBillSave'), ba = byId('walletBillAuto'), bc = byId('walletBillCancel');
+    if (bs) bs.onclick = function () {
+      var n = bi ? evalExpr(bi.value) : null;
+      if (n == null || n < 0) { snack('Enter a valid nonnegative bill amount.'); return; }
+      if (billEdit) setCardBill(billEdit.name, n, billEdit.cut);
+    };
+    if (ba) ba.onclick = function () { if (billEdit) setCardBill(billEdit.name, null, billEdit.cut); };
+    if (bc) bc.onclick = function () { billEdit = null; reconRender(); };
     var go = byId('reconGoBtn');
     if (go) go.onclick = reconSave;
     var cx = byId('reconCancelBtn');
@@ -1595,6 +1608,7 @@
   document.addEventListener('focusin', function (ev) { if (kbIsField(ev.target)) kbLiftSoon(); });
   document.addEventListener('focusout', function () { setTimeout(kbLift, 80); });
   function reconStartEdit(id) {
+    billEdit = null;
     if (!reconState) reconState = { touch: null, vals: {} };
     var d = reconData();
     if (!d) return;
@@ -1672,7 +1686,62 @@
       : '<b class="lnbox">' + money(cur) + '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></b>';
     return '<div class="lnrow' + (a.isChild ? ' child' : '') + (a.isTotal ? ' total' : '') + '" data-recon="' + esc(a.id) + '">'
       + '<div class="lnnm">' + esc(a.name) + (a.bar || '') + (a.sub2 ? '<div class="sub2">' + a.sub2 + '</div>' : '') + '</div>'
-      + '<div class="lnr">' + amt + delta + '</div></div>';
+      + '<div class="lnr">' + amt + delta + (a.bill ? walletBillHTML(a.id, a.bill) : '') + '</div></div>';
+  }
+  // Wallet's statement editor is deliberately separate from reconciliation.
+  var billEdit = null;
+  function walletCard(name) {
+    return ((state.base && state.base.accounts) || []).find(function (a) { return a.kind === 'card' && a.name === name; });
+  }
+  function walletBillHTML(name, bill) {
+    return '<button type="button" class="lnbill" data-cardbill="' + esc(name) + '" aria-label="Edit statement bill for ' + esc(name) + '">' +
+      '<span class="lnbilldate">' + esc(dayMonth(bill.stmtDue)) + ' due' + (bill.manual ? ' · Manual' : '') + '</span>' +
+      '<span class="lnbillamt">' + money(bill.due) + '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span></button>';
+  }
+  function walletBillEditor(c, bill) {
+    return '<div class="wallet-bill-edit"><div class="wallet-bill-label">Remaining bill · due ' + esc(dayMonth(bill.stmtDue)) + '</div>' +
+      '<input id="walletBillInput" type="text" inputmode="decimal" aria-label="Remaining statement balance" value="' + esc(billEdit.raw) + '">' +
+      '<p class="note">This statement only. Payments reduce the bill; next statement is automatic. Auto: ' + money(bill.autoDue) + '.</p>' +
+      '<div class="lnacts"><button type="button" class="act ghost" id="walletBillCancel">Cancel</button><button type="button" class="act ghost" id="walletBillAuto">Use auto</button><button type="button" class="act" id="walletBillSave">Save</button></div></div>';
+  }
+  function walletBillStart(name) {
+    if (reconChanged(reconData())) { snack('Finish or cancel the balance edit first.'); return; }
+    var bill = cardDueThisCycle(walletCard(name));
+    if (!bill) return;
+    reconState = null;
+    billEdit = { name: name, cut: bill.lastCut, raw: String(bill.due.toFixed(2)) };
+    reconRender();
+    var inp = byId('walletBillInput');
+    if (inp) { try { inp.focus({preventScroll:true}); inp.select(); } catch (e) {} }
+    kbLiftSoon();
+  }
+  function setCardBill(name, amount, expectedCut) {
+    var card = walletCard(name), cur = card && cardDueThisCycle(card);
+    if (!cur || (expectedCut && expectedCut !== cur.lastCut)) {
+      billEdit = null; reconRender(); snack('Statement changed. Open the bill again.'); return Promise.resolve(false);
+    }
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > Math.max(0, cur.balance) + 0.004)) {
+      snack('Enter an amount between zero and the card balance.'); return Promise.resolve(false);
+    }
+    var old = state.base, b = cloneObj(old), a = b.accounts.find(function (x) { return x.kind === 'card' && x.name === name; });
+    delete a.due_override;
+    if (amount === null) delete a.due_bill;
+    else a.due_bill = makeCardBillOverride(a, state.txns, b, todayISO(), amount);
+    if (histBaseJ(b) === histBaseJ(old)) { billEdit = null; reconRender(); return Promise.resolve(true); }
+    // Only base metadata is saved. No account rebase, adjustment, transaction or overlay change.
+    // Even an immediate first edit should have a History baseline.
+    if (!histReady || !histSnap) { histTakeSnap(); histReady = true; }
+    else histCheck();
+    b.edited = syncNow();
+    state.base = b;
+    return idbPut(STORE_META, { key: 'base', value: b }).then(function () {
+      billEdit = null; histCheck(true); emit('snap'); reconRender();
+      snack(amount === null ? 'Automatic bill restored' : 'Statement bill saved in History');
+      return true;
+    }, function () {
+      if (state.base === b) state.base = old;
+      snack('Could not save bill. Try again.'); return false;
+    });
   }
   // The audit row — k='a' (the Adjustment family: signed n, before = f − n /
   // o − n, and the ✕ REVERSES the base move it filed — exactly right for a
@@ -3991,6 +4060,7 @@
       planAdjustKey=''; planAdjustScope='partial';
     }
     if (openSheetEl && openSheetEl.id === 'liveSheet') { // v75.80: an untouched field gets its box + pencil back
+      if (billEdit) { billEdit = null; reconRender(); }
       if (reconState && !reconChanged(reconData())) { reconState = null; reconRender(); } // reconChanged = the existing save check
     }
     if (openSheetEl) { openSheetEl.classList.remove('show'); openSheetEl = null; }
@@ -4272,6 +4342,10 @@
     Object.keys(B).forEach(function (n) {
       if (!A[n]) { var ren = (b1.accounts || []).filter(function (x) { return x && x.name === n; })[0]; parts.push('Added account ' + hN(n)); kind = 'num'; return; }
       if (r2(Number(A[n].value) || 0) !== r2(Number(B[n].value) || 0)) vals.push({ n: n, a: A[n].value, b: B[n].value });
+      if (JSON.stringify(A[n].due_bill || null) !== JSON.stringify(B[n].due_bill || null)) {
+        var dbill = B[n].due_bill;
+        parts.push(hN(n) + ' bill ' + (dbill ? pesoFull(dbill.amount) + ' · ' + mdShort(dbill.cut) + ' statement' : '→ Auto'));
+      }
       if ((Number(A[n].limit) || 0) !== (Number(B[n].limit) || 0)) { parts.push(hN(n) + ' limit ' + pesoShort(B[n].limit)); kind = 'num'; }
     });
     Object.keys(A).forEach(function (n) { if (!B[n]) { parts.unshift('Removed account ' + hN(n) + ' (' + pesoShort(A[n].value) + ')'); kind = 'num'; } });
@@ -4296,9 +4370,9 @@
     return { k: kind, t: parts[0], s: parts.slice(1, 3).join(' · ') + (parts.length > 3 ? ' · +' + (parts.length - 3) + ' more' : '') };
   }
   // the hook: runs after every emit
-  function histCheck() {
+  function histCheck(force) {
     if (!histReady || !state) return;
-    if (Date.now() < histMuteUntil || !histSnap) { histTakeSnap(); return; }
+    if ((!force && Date.now() < histMuteUntil) || !histSnap) { histTakeSnap(); return; }
     var changed = false, cur = {};
     (state.plans || []).forEach(function (p) { if (p && p.id) cur[p.id] = p; });
     var ids = Object.keys(cur).concat(Object.keys(histSnap.pj).filter(function (id) { return !cur[id]; }));
@@ -4583,8 +4657,6 @@
         ' title="billing date (day) - the statement cut for THIS card (1-31; clamps to the month length)">') +
       nfL('Due on the', '<input data-r="dued" type="text" inputmode="numeric" value="' + (a.due_day != null ? a.due_day : '') + '"' +
         ' title="due date (day) - when THIS card is paid (1-31; clamps to the month length)">') +
-      nfL('This cycle’s bill <small>(optional)</small>', '<input data-r="duo" type="text" inputmode="decimal" value="' + (a.due_override != null ? a.due_override : '') + '"' +
-        ' placeholder="worked out if empty" title="manual due override (blank = auto: balance minus next-cycle charges)">', 'nf-wide') +
       '</div>';
   }
   function debtBlock(d) {
@@ -4681,7 +4753,7 @@
     // a save that moves it files the difference in the Ledger under
     // 'Adjustment' (saveBase → accountBalanceDiffs)
     h += '<div class="ngrp" data-grp="acc">' + bsec('Accounts (debit, credit)') +
-      '<p class="note ngrp-note">Changing a balance files the difference in the Ledger as an <b>Adjustment</b>. A card&#39;s “this cycle&#39;s bill” is worked out for you — type the real bill to override it.</p>' +
+      '<p class="note ngrp-note">Changing a balance files the difference in the Ledger as an <b>Adjustment</b>. Edit a card&#39;s statement bill in Wallet.</p>' +
       '<div id="rowsAcc">' + accRows + '</div>' +
       '<button type="button" class="addrow" data-add="acc">+ account</button></div>';
     var budRows = '';
@@ -5099,7 +5171,6 @@
       var cc = row.nextElementSibling;
       var bi = cc ? cc.querySelector('[data-r="billing"]') : null; // v73.88: the card's billing day
       var ddi = cc ? cc.querySelector('[data-r="dued"]') : null; // v73.88: the card's due day
-      var oi = cc ? cc.querySelector('[data-r="duo"]') : null; // v73.88: the manual due override
       if (!ni) return; // the ccGrid row (or any row without a name) - not an account row
       var name = ni.value.trim();
       var kind = ki ? ki.value : 'debit'; // v65
@@ -5121,7 +5192,6 @@
         var ud = Math.round(numVal(ddi, true));
         if (bd >= 1 && bd <= 31) acc.billing_day = bd;
         if (ud >= 1 && ud <= 31) acc.due_day = ud;
-        if (oi && String(oi.value || '').trim() !== '') acc.due_override = numVal(oi, true);
         // v74.45: the card's own prepay day + use target (a % in the form, a fraction stored)
         var pdi = cc ? cc.querySelector('[data-r="pday"]') : null;
         var uti = cc ? cc.querySelector('[data-r="util"]') : null;
@@ -5132,6 +5202,9 @@
       }
       var ob = row.closest ? row.closest('.accblk') : null; // v74.51: who this account WAS (rename / switch / edit)
       if (ob && ob.getAttribute && ob.getAttribute('data-orig') != null) acc.was = ob.getAttribute('data-orig');
+      // Settings owns dates/balances, not the Wallet statement. Keep it on rename.
+      var priorCard = walletCard(acc.was != null ? acc.was : acc.name);
+      if (kind === 'card' && priorCard && priorCard.due_bill) acc.due_bill = cloneObj(priorCard.due_bill);
       b.accounts.push(acc);
     });
     bb.querySelectorAll('#rowsBud .brow').forEach(function (row) {
@@ -6475,6 +6548,28 @@
   // applied and weren't. Days are now 1..31, and every date computation
   // clamps the day to the month's real length (a billing day of 31 in a
   // 30-day month lands on the 30th).
+  function cardBillPaid(card, txns, cut, today, after) {
+    return r2((txns || []).reduce(function (sum, t) {
+      if (t.kind !== 'card_payment' || t.recordOnly || String(t.account) !== String(card.name) ||
+          t.date < cut || t.date > today) return sum;
+      // Legacy amount was entered as remaining at the last known settings save.
+      if (after && (after.length > 10 && t.created ? t.created <= after : t.date <= after.slice(0,10))) return sum;
+      return sum + Math.max(0, Number(t.amount) || 0);
+    }, 0));
+  }
+  function makeCardBillOverride(card, txns, b, today, amount) {
+    var bd = Math.round(Number(card.billing_day) || (b && b.cutoff_day) || 15);
+    var cut = billingCuts(bd, today).last;
+    return { cut: cut, amount: r2(amount), paid: cardBillPaid(card, txns, cut, today) };
+  }
+  function legacyCardBill(card, b, today) {
+    if (card.due_override == null || card.due_override === '' || !Number.isFinite(Number(card.due_override))) return null;
+    var stamp = (b && b.edited) || (b && b.as_of) || today;
+    var date = new Date(stamp);
+    var anchor = /^\d{4}-\d{2}-\d{2}$/.test(stamp) ? stamp : (isFinite(date.getTime()) ? localISO(date) : today);
+    var cut = billingCuts(Math.round(Number(card.billing_day) || (b && b.cutoff_day) || 15), anchor).last;
+    return { cut: cut, amount: r2(Math.max(0, Number(card.due_override))), paid: 0, after: String(stamp) };
+  }
   function cardDueData(card, txns, b, todayStr, balOverride) {
     if (!card || String(card.kind) !== 'card') return null; // credit cards are kind 'card' (v65)
     var dd = Math.round(Number(card.due_day) || (b && b.due_day) || 5);
@@ -6530,14 +6625,18 @@
       if (d > winEnd) nextCycle += Number(t.amount) || 0; // after the cut: the next bill
       else if (d >= winStart && t.cycle === 'next') nextCycle += Number(t.amount) || 0; // v74.82: made in the 5 days before the cut, posted after it
     });
-    var manual = (card.due_override != null && card.due_override !== '' && !isNaN(Number(card.due_override)));
+    var override = card.due_bill || legacyCardBill(card, b, today);
+    var manual = !!(override && override.cut === prevBillDate && Number.isFinite(Number(override.amount)) && Number(override.amount) >= 0);
+    var autoDue = r2(Math.max(0, bal - nextCycle));
+    var paid = manual ? cardBillPaid(card, txns, prevBillDate, today, override.after) : 0;
+    var remaining = manual ? r2(Math.min(Math.max(0, bal), Math.max(0, Number(override.amount) + (Number(override.paid) || 0) - paid))) : autoDue;
     return {
       card: card.name,
       billing_day: bd, due_day: dd,
       billDate: billDate, lastCut: prevBillDate, dueDate: dueDate, dueIn: dueIn, stmtDue: stmtDue, billOpen: billOpen, // v74.91
       windowStart: winStart, windowEnd: winEnd,
       balance: bal, nextCycle: r2(nextCycle),
-      due: manual ? r2(Number(card.due_override)) : r2(Math.max(0, bal - nextCycle)),
+      due: remaining, autoDue: autoDue,
       manual: !!manual
     };
   }
@@ -6568,7 +6667,7 @@
     return !!(cd && cd.billOpen && cd.due > 0.004);
   }
   function cardDueThisCycle(card) {
-    if (!state.base) return null;
+    if (!state.base || !card) return null;
     var es = effectiveSnap();
     var bal = null;
     if (es && es.cards) es.cards.forEach(function (c) { if (String(c.name) === String(card.name)) bal = c.balance; });
@@ -6606,6 +6705,10 @@
       if (String(a.kind) !== 'card') return;
       if (!a.billing_day || isNaN(Number(a.billing_day))) a.billing_day = gC;
       if (!a.due_day || isNaN(Number(a.due_day))) a.due_day = gD;
+      if (a.due_override != null) {
+        if (!a.due_bill) a.due_bill = legacyCardBill(a, b, todayISO());
+        delete a.due_override;
+      }
     });
     return b;
   }
@@ -8652,6 +8755,21 @@
         var win = rWins ? remote.base : local.base;
         b = b3b ? merge3(local.base, remote.base, b3b, rWins) : JSON.parse(JSON.stringify(win));
         b.accounts = JSON.parse(JSON.stringify(win.accounts || []));
+        // Bill overrides are statement metadata, not balance reconciles.
+        // Preserve a one-sided bill edit even if the other device's balance
+        // change won the account array. Never revive a removed card.
+        if (b3b) b.accounts.forEach(function (a) {
+          if (a.kind !== 'card') return;
+          var match = function (base) { return ((base && base.accounts) || []).find(function (c) { return c.kind === 'card' && c.name === a.name; }); };
+          var l = match(local.base), r = match(remote.base), prior = match(b3b);
+          if (!l || !r || !prior) return;
+          var before = prior.due_bill, lv = l.due_bill, rv = r.due_bill;
+          var selected = syncStable(lv) === syncStable(rv) ? lv :
+            syncStable(lv) === syncStable(before) ? rv :
+            syncStable(rv) === syncStable(before) ? lv : rWins ? rv : lv;
+          if (selected == null) delete a.due_bill;
+          else a.due_bill = cloneObj(selected);
+        });
         b.edited = win.edited;
         replay.sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); }).forEach(function (e) {
           var nm = String(e.m).trim().toLowerCase(), acc = null;
@@ -15820,12 +15938,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.12, live: new Date(2026, 11, 25, 20, 21) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.13, live: new Date(2026, 11, 25, 22, 36) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.13': ['Wallet shows each credit card’s editable statement bill below the outstanding balance. Manual bills apply only to that statement, reduce as payments post and return to automatic at the next cut. Settings retains billing dates only; bill edits appear in History without a Ledger adjustment.'],
     '76.12': ['Home separates this cycle’s held Saving for amounts from In pots (earlier pot balances), with older one-off savings shown separately when needed. Expand either row to see the breakdown. Total reserved savings, Free Cash, and future Peek calculations are unchanged.'],
     '76.11': ['A linked recurring payment above the due now uses the same adjustment choices. Keep the plan unchanged by default, or change this bill or future regular payments. No excess is automatically credited to a future due.'],
     '76.10': ['Linked recurring payments below the due now offer partial payment, just this one, or this one and after. The cleaner plan row has its own Link or Unlink button. Changes are saved with the payment and can be undone together.'],
@@ -18042,6 +18161,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     cycleWindow: cycleWindow, dayInMonth: dayInMonth, // v74.10: the clamped payday math (smoke)
     ccDueData: ccDueData, // v73.6: the cc-due math (pure — the smoke drives it with a seeded ledger)
     cardBillOpenDue: cardBillOpenDue, // v74.92
+    makeCardBillOverride: makeCardBillOverride, setCardBill: setCardBill, cardDueThisCycle: cardDueThisCycle, walletBillStart: walletBillStart,
     cardDueData: cardDueData, // v73.88: the per-card cycle math (pure - smoke PART 35)
     cardCycleInfo: cardCycleInfo, // v73.88: the in-window test for the ledger pill (pure)
     migrateCardDays: migrateCardDays, // v73.88: the per-card day fill (smoke: the settings fix)
