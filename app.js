@@ -35,7 +35,7 @@
     cbPlansMore: false, // v73.39: the peek's "+N more…" second-level expansion (in-memory, defaults collapsed)
     cbCardsOpen: false, // v73.93: the this-cycle Cards owed row expansion (in-memory, defaults collapsed)
     cbFriendsOpen: false, cbOwedInOpen: false, // v74.97: To pay back / Owed to you expansions (in-memory)
-    cbDeductOpen: false, cbSaveOpen: false, cbEvOpen: false, // v74.98: the Deductions group + Saving for pots (in-memory, folded by default)
+    cbDeductOpen: false, cbSaveOpen: false, cbPotsOpen: false, cbOlderSaveOpen: false, cbEvOpen: false, // v74.98: the Deductions group + Saving for pots (in-memory, folded by default)
     coachPlansMore: false // v73.68: the coach's Plans group "+N more…" (in-memory, defaults collapsed to 4 rows)
   };
 
@@ -6208,6 +6208,38 @@
     out.total = r2(out.total);
     return out;
   }
+  // Home's savings rows are a display-only partition of the authoritative held balance.
+  // Older money is spent first; current contributions can never exceed the amount actually
+  // held (a shortfall or draw can consume them). A repayment restores older held money
+  // rather than inventing a new contribution. Undated legacy extras remain in the earlier bucket.
+  function heroSavingSplit(sd, cycle) {
+    var out = { current: { total: 0, items: [] }, pots: { total: 0, items: [] }, older: { total: 0, items: [] } };
+    var inCycle = function (d) { return !!d && (!cycle || (d >= cycle.start && d <= cycle.end)); };
+    function add(bucket, item, amount) {
+      amount = r2(amount);
+      if (!(amount > 0.004)) return;
+      bucket.items.push(Object.assign({}, item, { held: amount }));
+      bucket.total = r2(bucket.total + amount);
+    }
+    (sd.items || []).forEach(function (it) {
+      if (!(it.held > 0.004)) return;
+      if (it.type === 'one') { add(inCycle(it.date) ? out.current : out.older, it, it.held); return; }
+      var contributed = 0, adds = it.p.potAdds || {};
+      Object.keys(adds).forEach(function (k) {
+        var d = /^\d{4}-\d{2}-\d{2}$/.test(k) ? k : '';
+        if (!d && /^x[0-9a-z]+$/.test(k)) {
+          var stamp = parseInt(k.slice(1), 36), extraDate = new Date(stamp);
+          if (stamp > 0 && isFinite(extraDate.getTime())) d = localISO(extraDate);
+        }
+        if (inCycle(d)) contributed += Number(adds[k]) || 0;
+      });
+      (it.auto || []).forEach(function (a) { if (inCycle(a.date)) contributed += Number(a.amount) || 0; });
+      var current = r2(Math.min(it.held, Math.max(0, r2(contributed))));
+      add(out.current, it, current);
+      add(out.pots, it, r2(it.held - current));
+    });
+    return out;
+  }
   function planById(pid) {
     for (var i = 0; i < (state.plans || []).length; i++) if (String(state.plans[i].id) === String(pid)) return state.plans[i];
     return null;
@@ -9002,15 +9034,19 @@
           rows += '<div class="cbsubwrap">' + subsT + '</div>';
         }
       }
-      if (p.savingHeld > 0.004) { // v74.65; v74.98: no sub-label, tap for the pots
-        var sItems = (savingData().items || []).filter(function (it) { return (Number(it.held) || 0) > 0.004; });
-        var sOpen = !!state.cbSaveOpen;
-        rows += '<div class="cbrow cbsave" id="cbSaveRow" role="button" tabindex="0" aria-expanded="' + (sOpen ? 'true' : 'false') + '"><div class="lab"><span class="chev' + (sOpen ? ' open' : '') + '">▸</span>Saving for' + (sItems.length ? ' · ' + sItems.length : '') + '</div><div class="amt goalv">− ' + money(p.savingHeld) + '</div></div>';
-        if (sOpen) rows += '<div class="cbsubwrap">' + sItems.map(function (it) {
-          var nd = it.type === 'pot' ? (it.next && it.next.date) : it.date;
-          return '<div class="cbsub"><span class="sl">' + esc((it.p && it.p.name) || 'Saving') + (nd ? (it.type === 'pot' ? ' · next ' : ' · ') + dayMonth(nd) : '') + '</span><span class="sv">' + money(it.held) + '</span></div>';
+      var splitSaving = heroSavingSplit(savingData(), cycleData());
+      function savingRow(id, label, bucket, open) {
+        if (!(bucket.total > 0.004)) return '';
+        var html = '<div class="cbrow cbsave" id="' + id + '" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '"><div class="lab"><span class="chev' + (open ? ' open' : '') + '">▸</span>' + label + '</div><div class="amt goalv">− ' + money(bucket.total) + '</div></div>';
+        if (open) html += '<div class="cbsubwrap">' + bucket.items.map(function (it) {
+          var nd = it.type === 'pot' ? null : it.date;
+          return '<div class="cbsub"><span class="sl">' + esc((it.p && it.p.name) || 'Saving') + (nd ? ' · ' + dayMonth(nd) : '') + '</span><span class="sv">' + money(it.held) + '</span></div>';
         }).join('') + '</div>';
+        return html;
       }
+      rows += savingRow('cbSaveRow', 'Saving for', splitSaving.current, !!state.cbSaveOpen);
+      rows += savingRow('cbPotsRow', 'In pots', splitSaving.pots, !!state.cbPotsOpen);
+      rows += savingRow('cbOlderSaveRow', 'Other savings', splitSaving.older, !!state.cbOlderSaveOpen);
       if (p.earlySalary && p.earlySalary.total > 0.004) {
         var reserve = p.earlySalary;
         var reservedItems = reserve.plans.items.concat(reserve.saving.items.map(function (item) {
@@ -9022,7 +9058,7 @@
           }).join('') + '</div></details>';
       }
       var dInner = rows.slice(dStart), dTotal = r2(p.liquid + (p.salaryPending || 0) - p.net); // the group's total = exactly what the rows inside take off
-      var dCount = [p.cardOwed, p.friendOwed, p.otherOut, p.planShare, p.savingHeld, p.earlySalary && p.earlySalary.total].filter(function (v) { return v > 0.004; }).length;
+      var dCount = [p.cardOwed, p.friendOwed, p.otherOut, p.planShare, splitSaving.current.total, splitSaving.pots.total, splitSaving.older.total, p.earlySalary && p.earlySalary.total].filter(function (v) { return v > 0.004; }).length;
       rows = rows.slice(0, dStart);
       if (dInner) {
         var dOpen = !!state.cbDeductOpen;
@@ -9148,6 +9184,10 @@
     if (evRow) evRow.onclick = function () { state.cbEvOpen = !state.cbEvOpen; renderCycleBlock(); };
     var saveRow = byId('cbSaveRow'); // v74.98
     if (saveRow) saveRow.onclick = function () { state.cbSaveOpen = !state.cbSaveOpen; renderCycleBlock(); };
+    var potsRow = byId('cbPotsRow');
+    if (potsRow) potsRow.onclick = function () { state.cbPotsOpen = !state.cbPotsOpen; renderCycleBlock(); };
+    var olderSaveRow = byId('cbOlderSaveRow');
+    if (olderSaveRow) olderSaveRow.onclick = function () { state.cbOlderSaveOpen = !state.cbOlderSaveOpen; renderCycleBlock(); };
     var owedInRow = byId('cbOwedInRow'); // v74.97
     if (owedInRow) owedInRow.onclick = function () { state.cbOwedInOpen = !state.cbOwedInOpen; renderCycleBlock(); };
     var plansRow = byId('cbPlansRow');
@@ -15780,12 +15820,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.11, live: new Date(2026, 11, 25, 20, 19) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.12, live: new Date(2026, 11, 25, 20, 21) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.12': ['Home separates this cycle’s held Saving for amounts from In pots (earlier pot balances), with older one-off savings shown separately when needed. Expand either row to see the breakdown. Total reserved savings, Free Cash, and future Peek calculations are unchanged.'],
     '76.11': ['A linked recurring payment above the due now uses the same adjustment choices. Keep the plan unchanged by default, or change this bill or future regular payments. No excess is automatically credited to a future due.'],
     '76.10': ['Linked recurring payments below the due now offer partial payment, just this one, or this one and after. The cleaner plan row has its own Link or Unlink button. Changes are saved with the payment and can be undone together.'],
     '76.09': ['Peek now deducts only projected Food spending, using your Food budget or the average Food spending per logged day. Other spending and current balances are unchanged.'],
@@ -17883,7 +17924,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     skipPlanChip: skipPlanChip, // v73.28: the coach row's Skip chip (one-off skip-override; smoke drives it without a DOM)
     skipPlanOccurrence: skipPlanOccurrence, // v73.41: the edit sheet's skip button (smoke drives it; v73.63: grid-date keying + `was` carry)
     planGridDateFor: planGridDateFor, // v73.63: resolved -> grid date map (the smoke asserts the orphaned-key fix)
-  savingData: savingData, potAdd: potAdd, potConfirm: potConfirm, potSkip: potSkip, goalLock: goalLock, potUse: potUse, isGoalPlan: isGoalPlan, // v74.65
+  savingData: savingData, heroSavingSplit: heroSavingSplit, potAdd: potAdd, potConfirm: potConfirm, potSkip: potSkip, goalLock: goalLock, potUse: potUse, isGoalPlan: isGoalPlan, // v74.65
   histList: function () { return histList; }, deleteTxnFromLog: deleteTxnFromLog, histRestore: histRestore, histCheck: histCheck, renderHistory: renderHistory, // v74.74
   openSkipChooser: openSkipChooser, // v73.58: the skip/move chooser (the chip now opens this; smoke drives it without a DOM)
   closeSkipChooser: closeSkipChooser, // v73.58: the chooser's cancel/scrim path
