@@ -4238,7 +4238,7 @@
     // replaced); the first 3 toasts for a change History recorded say so
     var ms = undoFn ? 8000 : 4000;
     var hint = '';
-    if (undoFn && Date.now() - histLastAt < 1500) {
+    if (kind !== 'suggestion' && undoFn && Date.now() - histLastAt < 1500) {
       var hc = 0; try { hc = Number(localStorage.getItem('fin_histHint')) || 0; } catch (e) {}
       if (hc < 3) { hint = ' <span class="snack-h">\u00b7 saved in History</span>'; try { localStorage.setItem('fin_histHint', String(hc + 1)); } catch (e) {} }
     }
@@ -7831,6 +7831,113 @@
       });
     });
   }
+  // UI-only suggestion dismissals: one cycle in browser storage. This never
+  // changes coachRows, metrics, plan records, or the financial alert set.
+  var COACH_SUGGESTION_DISMISS = 'fin.coach.suggestions.dismiss.v1';
+  var coachSuggestionDismissState = { cycle: '', keys: [] };
+  function coachSuggestionKey(rw) {
+    return rw && rw.cls === 'warn' && !rw.group && (!rw.act || rw.act === 'make_plan') &&
+      typeof rw.suggestionKey === 'string' && /^(pace|recurring|debt|sinking):/.test(rw.suggestionKey) ? rw.suggestionKey : '';
+  }
+  function coachDismissCycle(d) {
+    if (!d) return '';
+    if (d.cycle && d.cycle.start) return d.cycle.start;
+    var m = d.monthPrefix || String(d.today || '').slice(0, 7);
+    return /^\d{4}-\d{2}$/.test(m) ? m + '-01' : '';
+  }
+  function coachSuggestionState(cycle) {
+    if (coachSuggestionDismissState.cycle !== cycle) {
+      var keys = [];
+      try {
+        var saved = JSON.parse(localStorage.getItem(COACH_SUGGESTION_DISMISS) || 'null');
+        if (saved && saved.cycle === cycle && Array.isArray(saved.keys)) keys = saved.keys.filter(function (k) { return typeof k === 'string'; });
+      } catch (e) {}
+      coachSuggestionDismissState = { cycle: cycle, keys: keys };
+    }
+    return coachSuggestionDismissState;
+  }
+  function coachSuggestionHidden(cycle, key) {
+    return !!cycle && !!key && coachSuggestionState(cycle).keys.indexOf(key) >= 0;
+  }
+  function saveCoachSuggestionState(st) {
+    try { localStorage.setItem(COACH_SUGGESTION_DISMISS, JSON.stringify(st)); } catch (e) {}
+  }
+  function dismissCoachSuggestion(cycle, key) {
+    if (!cycle || !key || coachDismissCycle(insightsData()) !== cycle || coachSuggestionHidden(cycle, key)) return;
+    var st = coachSuggestionState(cycle);
+    st.keys.push(key);
+    saveCoachSuggestionState(st);
+    renderCoach();
+    snack('Suggestion dismissed', function () {
+      if (coachDismissCycle(insightsData()) !== cycle) return; // stale Undo cannot undo a different cycle
+      var now = coachSuggestionState(cycle);
+      now.keys = now.keys.filter(function (k) { return k !== key; });
+      saveCoachSuggestionState(now);
+      renderCoach();
+    }, 'suggestion');
+  }
+  // Horizontal pointer lock only after decisive motion. Vertical movement
+  // belongs to normal scrolling. Tap actions and the sibling dismiss
+  // button remain native buttons, and a dragged row cannot fire its click.
+  function wireCoachSuggestionSwipe(el, onDismiss) {
+    if (!el || !el.addEventListener) return;
+    var row = el.querySelector('.dig'), dismiss = el.querySelector('.dig-dismiss');
+    if (!row || !dismiss) return;
+    var drag = null, blockClick = false;
+    function reset() {
+      var old = drag;
+      drag = null;
+      row.style.transform = '';
+      el.classList.remove('swiping');
+      if (old && old.captured && el.releasePointerCapture) {
+        try { el.releasePointerCapture(old.id); } catch (e) {}
+      }
+    }
+    el.addEventListener('pointerdown', function (e) {
+      if (e.isPrimary === false || (e.button !== undefined && e.button !== 0) || drag) return;
+      blockClick = false;
+      if (e.target === dismiss || (dismiss.contains && dismiss.contains(e.target))) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, axis: '', captured: false };
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.axis) {
+        if (Math.abs(dy) >= 10 && Math.abs(dy) >= Math.abs(dx)) { drag.axis = 'vertical'; return; }
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+        drag.axis = 'horizontal';
+        blockClick = true;
+        el.classList.add('swiping');
+        if (el.setPointerCapture) {
+          try { el.setPointerCapture(e.pointerId); drag.captured = true; } catch (err) {}
+        }
+      }
+      if (drag.axis !== 'horizontal') return;
+      if (e.cancelable) e.preventDefault();
+      drag.dx = Math.min(0, dx);
+      row.style.transform = 'translateX(' + Math.max(-el.offsetWidth, drag.dx) + 'px)';
+    });
+    function end(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var threshold = Math.max(60, Math.min(120, (el.offsetWidth || 320) * 0.28));
+      var shouldDismiss = e.type === 'pointerup' && drag.axis === 'horizontal' && drag.dx <= -threshold;
+      reset();
+      if (shouldDismiss) onDismiss();
+    }
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('click', function (e) {
+      if (!blockClick || e.detail === 0) return;
+      blockClick = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    dismiss.onclick = function (e) {
+      if (e) e.stopPropagation();
+      onDismiss();
+    };
+  }
   function renderCoach() {
     var el = byId('coach'); if (!el) return;
     var d = insightsData();
@@ -8092,11 +8199,26 @@
         }
         html += '</div>';
       });
+      var dismissCycle = coachDismissCycle(d);
       rows.forEach(function (rw) {
         if (rw.group) return; // grouped rows rendered inside their group above
-        html += rowHTML(rw);
+        var skey = dismissCycle && coachSuggestionKey(rw);
+        if (!skey) html += rowHTML(rw);
+        else if (!coachSuggestionHidden(dismissCycle, skey)) {
+          html += '<div class="dig-swipe" data-coach-suggestion="' + esc(skey) + '">' +
+            rowHTML(rw) + '<button type="button" class="dig-dismiss" aria-label="Dismiss suggestion" title="Dismiss this suggestion for this cycle">' +
+            '<span aria-hidden="true">×</span><small>Dismiss</small></button></div>';
+        }
       });
       body.innerHTML = html;
+      var dismissRows = body.querySelectorAll('[data-coach-suggestion]');
+      for (var di = 0; di < dismissRows.length; di++) {
+        (function (wrap) {
+          wireCoachSuggestionSwipe(wrap, function () {
+            dismissCoachSuggestion(dismissCycle, wrap.getAttribute('data-coach-suggestion'));
+          });
+        })(dismissRows[di]);
+      }
       // v73.23: the group headers fold/unfold their body (the mockup's
       // tap-to-fold). v73.25: default closed; the state lives in
       // coachGroupOpen so a re-render keeps the boss's choice.
@@ -9854,6 +9976,7 @@
           // v68 item 6: months-to-clear at the current pace + the boost that hits the deadline
           var maS = planned > 0 ? Math.ceil((goal - funded) / planned) : null;
           rows.push({ cls: planned > 0 ? 'warn' : 'bad', tag: 'Sinking behind',
+            suggestionKey: planned > 0 && monthsLeft > 1 ? 'sinking:' + f.name : '',
             text: f.name + ' needs about ' + money(needed) + '/month to reach ' + money(goal) + ' by ' + monthLabel(dl) + '; it is on ' + money(planned) + '/month' +
               (maS ? ' — that clears it in ' + maS + ' months, past the deadline' : '') + '. Add ' + money(needed - planned) + ' and it is on time.',
             r: money(needed - planned) + ' short' });
@@ -9874,7 +9997,7 @@
     // v68 item 4: per-category pace anomaly (worst one; the pace section shows up to 3)
     var pcTop = (d.catPace || [])[0];
     if (pcTop && pcTop.over >= 25) {
-      rows.push({ cls: 'warn', tag: 'Pace · ' + pcTop.cat,
+      rows.push({ cls: 'warn', tag: 'Pace · ' + pcTop.cat, suggestionKey: 'pace:' + String(pcTop.cat).toLowerCase(),
         text: pcTop.cat + ' is ' + pcTop.over + '% over its usual pace — ' + money(pcTop.dailyNow) + '/day vs ' + money(pcTop.dailyTr) + '.',
         r: money(pcTop.now) });
       alerts.push('pace:' + pcTop.cat.toLowerCase());
@@ -9883,7 +10006,7 @@
     var recG = (d.recurringGuess || [])[0];
     if (recG) {
       var recRep = recG.repeat === 'weekly' ? 'weekly' : 'monthly'; // v73.1: the cadence the detector read
-      rows.push({ cls: 'warn', tag: 'Looks recurring',
+      rows.push({ cls: 'warn', tag: 'Looks recurring', suggestionKey: 'recurring:' + String(recG.merchant).toLowerCase(),
         text: recG.merchant + ' · ' + money(recG.amount) + ' in ' + recG.months + ' recent months — make it a ' + recRep + ' plan?',
         r: 'make it a plan', act: 'make_plan', payload: { name: recG.merchant, amount: recG.amount, repeat: recRep } });
       alerts.push('recurring:' + recG.merchant);
@@ -9891,7 +10014,7 @@
     // v68 item 6: debt payoff at the current pace
     (d.goals || []).forEach(function (g) {
       if (g.kind !== 'debt') return;
-      if (g.monthsToPayoff > 12) rows.push({ cls: 'warn', tag: 'Debt · ' + g.name,
+      if (g.monthsToPayoff > 12) rows.push({ cls: 'warn', tag: 'Debt · ' + g.name, suggestionKey: 'debt:' + String(g.name).toLowerCase(),
         text: g.monthsToPayoff + ' months to clear ' + money(g.balance) + ' at ' + money(g.pay) + '/month.',
         r: g.monthsToPayoff + ' mo' });
     });
@@ -15986,12 +16109,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.21, live: new Date(2026, 11, 26, 0, 49) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.22, live: new Date(2026, 11, 26, 0, 52) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.22': ['Swipe left on yellow Coach suggestions or tap Dismiss. Undo restores the suggestion; otherwise it stays hidden for the current salary cycle. Due rows, critical warnings and the ledger stay unchanged.'],
     '76.21': ['Coach chat uses content-sized user bubbles and wider replies, with readable plan names and dates and intact currency amounts. Existing messages, chat actions and financial data are unchanged.'],
     '76.20': ['Home Coach gives a short, actionable local note with essential warnings and a useful detail instead of repeated or roasty prose. Existing financial calculations, due controls and full chat remain unchanged.'],
     '76.19': ['Coach settings now show online availability first, group chat, privacy and connection controls, and accurately explain that Home notes stay local. Online coaching still requires explicit consent.'],
