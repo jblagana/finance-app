@@ -104,6 +104,17 @@
   function fmtNum(v) { return Math.round(Number(v) || 0).toLocaleString('en-US'); }
   // v75.20 (the chat mockup): the chat shows the peso sign ('PHP 56,608.36' wrapped at phone width)
   function pesoHtml(h) { return String(h == null ? '' : h).replace(/PHP\s*(-?)\s*(\d)/g, function (m0, sg, d) { return (sg ? '\u2212' : '') + '\u20b1' + d; }); }
+  // Display-only currency tokens: keep the complete amount on one line.
+  // Only text segments are touched; attributes and existing markup stay intact.
+  // Stored chat messages remain unchanged, including older replies.
+  function chatMoneyHtml(h) {
+    return String(h == null ? '' : h).split(/(<(?:[^>"']|"[^"]*"|'[^']*')*>)/g).map(function (part, i) {
+      if (i % 2) return part;
+      return pesoHtml(part).replace(/(?:[+−-][ \t]*)?₱[ \t]*(?:\d+(?:,\d{3})*)(?:\.\d+)?/g, function (amount) {
+        return '<span class="c-money">' + amount + '</span>';
+      });
+    }).join('');
+  }
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var MONFULL = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   var MOKEY = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
@@ -933,11 +944,15 @@
       var lateP = nd < todayP;
       var cur = F.planCurrent ? F.planCurrent(p) : { name: p.name, amount: p.amount };
       var per = p.repeat ? ({ daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly') : 'one-off';
-      return { d: nd, html: kv(whenLabel(nd) + ' · ' + esc(cur.name || p.name) + ' <span class="note" style="font-size:11px">' + per + (p.kind === 'goal' ? ' · saving for' : '') + (lateP ? ' · overdue' : '') + '</span>', money(cur.amount)) };
+      var meta = whenLabel(nd) + ' · ' + per + (p.kind === 'goal' ? ' · saving for' : '') + (lateP ? ' · overdue' : '');
+      return { d: nd, html: '<div class="kv c-plan-row"><span class="k"><span class="c-plan-title">' + esc(cur.name || p.name) + '</span>' +
+        '<span class="c-plan-meta' + (lateP ? ' late' : p.kind === 'goal' ? ' goal' : '') + '">' + esc(meta) + '</span></span>' +
+        '<b class="c-plan-amount">' + money(cur.amount) + '</b></div>' };
     }).sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
     var h = block('Your plans · ' + plans.length,
       rowsP.map(function (x) { return x.html; }).join('') +
-      (pP ? kv('Still to pay this cycle', money(pP.planShare) + ' <span class="note" style="font-size:11px">' + pP.planCount + ' due</span>') : ''),
+      (pP ? '<div class="kv c-plan-row c-plan-total"><span class="k">Still to pay this cycle</span><b class="c-plan-amount">' +
+        money(pP.planShare) + '<span class="c-plan-count">' + pP.planCount + ' due</span></b></div>' : ''),
       null, null);
     return { html: h + freshness(ctx), actions: [{ label: 'Open Committed', act: 'open_tab', payload: { tab: 'money' } }] };
   }
@@ -2803,7 +2818,7 @@
     var d = document.createElement('div');
     d.className = 'msg ' + (m.who === 'user' ? 'user' : 'bot');
     d.setAttribute('data-cid', m.id);
-    d.innerHTML = (m.who === 'user' ? '<div class="c-tx">' + esc(m.text) + '</div>' : pesoHtml(m.html)) + actionsHtml(m);
+    d.innerHTML = (m.who === 'user' ? '<div class="c-tx">' + esc(m.text) + '</div>' : chatMoneyHtml(m.html)) + actionsHtml(m);
     return d;
   }
   function scrollBottom() { if (msgsEl) msgsEl.scrollTop = msgsEl.scrollHeight; }
@@ -3040,7 +3055,7 @@
         }
         return saveMsg(sm).then(function () {
           var el2 = msgsEl && msgsEl.querySelector('[data-cid="' + sm.id + '"]');
-          if (el2) { el2.innerHTML = pesoHtml(sm.html) + actionsHtml(sm); bindActions(el2, sm); }
+          if (el2) { el2.innerHTML = chatMoneyHtml(sm.html) + actionsHtml(sm); bindActions(el2, sm); }
           scrollBottom();
         });
       })['catch'](function (err) {
@@ -3048,7 +3063,7 @@
         sm.html = aiAnswerHtml('', ctx, String((err && err.message) || err), FAI.lastSource());
         return saveMsg(sm).then(function () {
           var el3 = msgsEl && msgsEl.querySelector('[data-cid="' + sm.id + '"]');
-          if (el3) el3.innerHTML = pesoHtml(sm.html);
+          if (el3) el3.innerHTML = chatMoneyHtml(sm.html);
         });
       });
     });
@@ -3311,7 +3326,7 @@
         var diff = r2(a.interest - b.interest);
         lead = line(diff ? (diff < 0 ? 'Highest rate' : 'Smallest balance') + ' first saves ' + peso(Math.abs(diff)) + ' in estimated interest.' : 'Both estimates have the same interest.');
       }
-      result.innerHTML = pesoHtml(lead + show('Highest rate first', a) + show('Smallest balance first', b) +
+      result.innerHTML = chatMoneyHtml(lead + show('Highest rate first', a) + show('Smallest balance first', b) +
         line('Fixed APR ÷ 12, fixed minimums, no fees or new charges. Check your terms. No payments scheduled.'));
       scrollBottom();
     };
@@ -3512,7 +3527,7 @@
     URGENT_RX: URGENT_RX,
     extractStory: extractStory,
     coachHist: coachHist, // v72.5: exported for the Node smoke
-    pesoHtml: pesoHtml, draftHtml: draftHtml, draftActions: draftActions, situationChips: situationChips, helpHtml: helpHtml, // v75.20
+    pesoHtml: pesoHtml, chatMoneyHtml: chatMoneyHtml, draftHtml: draftHtml, draftActions: draftActions, situationChips: situationChips, helpHtml: helpHtml, // v75.20
     parseRoute: parseRoute, routeWanted: routeWanted, routeAnswer: routeAnswer, routerPrompt: routerPrompt, // v75.16
     storyMonth: storyMonth,
     fuzzyNameIn: fuzzyNameIn,

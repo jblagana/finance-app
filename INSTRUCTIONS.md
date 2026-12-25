@@ -1,3 +1,12 @@
+## 2026-12-26 - Coach chat readability (A)
+
+> Make chatbot messages easier to read, and my bubble stretched only to the lenght of the message, not the entire chatbox width
+> Ship all
+
+Interpretation: Approved A from the mockups. User chat bubbles shrink to their content, long messages still wrap, bot replies use more space, plan names and metadata separate, and peso amounts do not wrap. Preserve existing chat data, actions, palette, and financial calculations.
+
+Status: v76.21; focused chat layout and currency regressions plus all release gates passed. Existing chat and financial records preserved.
+
 ## 2026-12-25 - Concise local Home Coach note (A)
 
 > Also scan for unnecesary verbosity in the app or futile statements or stale parts etc, lets aim for easy to navigate app. Show me mockups of proposals
