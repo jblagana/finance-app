@@ -2040,7 +2040,7 @@
   // restore (not saveBase: that path re-derives the snapshot and would re-zero
   // the restored overlay on the sig change). The base gets a fresh edited stamp
   // (an undo IS an edit — a sync must not let the reconciled base win back).
-  function restoreReconSnapshot(prev) {
+  function restoreReconSnapshot(prev, quietHistory) {
     if (!prev || !prev.base) return Promise.resolve();
     state.base = prev.base;
     state.base.edited = syncNow(); // v75.85
@@ -2054,7 +2054,7 @@
       persistSnapshot(),
       saveAdj(),
       idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {})
-    ]).then(function () { emit('txn'); });
+    ]).then(function () { if (quietHistory) histTakeSnap(); emit('txn'); });
   }
   function reconCancel() {
     reconState = null;
@@ -3138,6 +3138,7 @@
     return { t: t, removed: removed, txIdx: txIdx, logIdxs: logIdxs, persist: done, adjUsed: t ? rmAdj : null };
   }
   function restoreTxnRow(r) {
+    var writes = [];
     if (r.t) {
       // an edited version (same id) may be there now — it goes, the original comes back
       state.txns = state.txns.filter(function (x) { return x.id !== r.t.id; });
@@ -3145,7 +3146,7 @@
       var ti = (typeof r.txIdx === 'number' && r.txIdx >= 0) ? Math.min(r.txIdx, state.txns.length) : state.txns.length;
       state.txns.splice(ti, 0, r.t);
       addAdj(r.adjUsed || txnAdj(r.t), 1); // v74.51: the same share the removal took
-      idbPut(STORE_TX, touchRec(r.t)).catch(function () {});
+      writes.push(idbPut(STORE_TX, touchRec(r.t)).catch(function () {}));
       owedRelinkTxn(r.t.id); // v75.45
     }
     if (r.removed.length) {
@@ -3157,10 +3158,11 @@
         state.moneyLog.splice(li, 0, e);
       });
       // v73.91: no cap — the store is INFINITE (the v73.89 durable clock made the math cap-independent); the pager pages the DOM
-      idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {});
+      writes.push(idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {}));
     }
-    if (r.t) saveAdj();
+    if (r.t) writes.push(saveAdj());
     emit('txn');
+    return Promise.all(writes);
   }
   function moveMateOf(t) {
     var m = null;
@@ -3178,6 +3180,7 @@
     if (rm) r.persist = Promise.all([r.persist, rm.persist]);
     // v74.74: a deleted entry leaves no trace in the money log — History keeps it so it can be restored later
     var hr = {}; Object.keys(r).forEach(function (k) { if (k !== 'persist') hr[k] = r[k]; });
+    if (rm) { hr.mate = {}; Object.keys(rm).forEach(function (k) { if (k !== 'persist') hr.mate[k] = rm[k]; }); }
     var he = r.t ? histAdd({ k: 'led', t: 'Deleted ' + pesoFull(r.t.amount) + ' · ' + esc(r.t.category || r.t.account || 'entry'), s: (r.t.note ? esc(r.t.note) + ' · ' : '') + mdShort(r.t.date), r: cloneObj(hr) }) : null;
     if (he) histSave();
     r.persist.then(function () {
@@ -4415,7 +4418,14 @@
   function histCanRestore(e) {
     if (!e || e.undone) return { ok: false, why: e && e.undone ? 'undone' : '' };
     if (e.k === 'plan') return { ok: true };
-    if (e.k === 'led') return { ok: !!(e.r && e.r.t), why: '' };
+    if (e.k === 'led') {
+      var t = e.r && e.r.t, mt = e.r && e.r.mate && e.r.mate.t;
+      if (!t) return { ok: false, why: 'record only' };
+      if ((state.txns || []).some(function (x) { return x.id === t.id || (mt && x.id === mt.id); })) return { ok: false, why: 'already present' };
+      if (t.xfer && !mt && !(state.txns || []).some(function (x) { return x.xfer === t.xfer && x.id !== t.id; }))
+        return { ok: false, why: 'missing move leg' };
+      return { ok: true, why: '' };
+    }
     if (e.k === 'num' || e.k === 'set') {
       if (!e.before || e.rec) return { ok: false, why: 'record only' };
       if (histLatestBase() !== e) return { ok: false, why: 'newer change since' };
@@ -4424,38 +4434,102 @@
     }
     return { ok: false, why: 'record only' };
   }
+  // The ordinary Undo toast reverses only this restoration. The guard is
+  // intentionally conservative for a financial book: any intervening data
+  // change (including a sync or reconcile) makes this captured inverse stale.
+  function histRestoreGuard() {
+    return syncStable({ base: state.base, adj: state.adj, adjSig: state.adjSig,
+      txns: state.txns, plans: state.plans, owed: state.owed, moneyLog: state.moneyLog });
+  }
+  function histRestoreToast(e, title, oldIds, reverse) {
+    e.undone = Date.now();
+    var introduced = histList.filter(function (h) {
+      if (oldIds.indexOf(h.id) >= 0) return false;
+      return e.k === 'plan' ? h.k === 'plan' && h.pid === e.pid :
+        (e.k === 'num' || e.k === 'set') && (h.k === 'num' || h.k === 'set');
+    }).map(function (h) { return h.id; });
+    histSave();
+    if (byId('setSheet') && byId('setSheet').getAttribute('data-sp') === 'hist') renderHistory();
+    var expected = histRestoreGuard(), used = false;
+    snack(title, function () {
+      if (used || histRestoreGuard() !== expected) {
+        snack('Undo unavailable: your financial records changed after restoring.');
+        return Promise.resolve(false);
+      }
+      used = true;
+      return Promise.resolve().then(reverse).then(function () {
+        // Original history row is actionable again. Remove only the transient
+        // history event generated by the restoration we're reversing.
+        delete e.undone;
+        for (var i = histList.length - 1; i >= 0; i--) {
+          if (introduced.indexOf(histList[i].id) >= 0) histList.splice(i, 1);
+        }
+        histTakeSnap(); histSave(); emit(['txn','plan','snap','owed']);
+        if (byId('setSheet') && byId('setSheet').getAttribute('data-sp') === 'hist') renderHistory();
+        snack('Restoration undone'); return true;
+      }, function () { snack('Could not undo the restoration. Check History.'); return false; });
+    });
+  }
+  function histWritePlan(pid, record, index, quietHistory) {
+    state.plans = state.plans.filter(function (x) { return String(x.id) !== String(pid); });
+    var write;
+    if (record) {
+      var rec = cloneObj(record);
+      state.plans.splice(Math.max(0, Math.min(state.plans.length, index)), 0, rec);
+      syncTombRemove('p', pid); write = idbPut(STORE_PLANS, touchRec(rec));
+    } else { syncTombAdd('p', pid); write = idbDel(STORE_PLANS, pid); }
+    if (quietHistory) histTakeSnap();
+    return write.then(function () { emit('plan'); });
+  }
   function histRestore(id) {
     var e = histFind(id), can = histCanRestore(e);
     if (!can.ok) return Promise.resolve();
+    var oldIds = function () { return histList.map(function (h) { return h.id; }); };
     if (e.k === 'plan') {
       var cur = planById(e.pid);
       var go = function () {
-        if (!e.before) { // it was added -> restoring removes it
-          state.plans = state.plans.filter(function (x) { return String(x.id) !== String(e.pid); });
-          syncTombAdd('p', e.pid);
-          return idbDel(STORE_PLANS, e.pid).then(function () { emit('plan'); snack('Restored: removed ' + hN(e.name)); });
-        }
-        var rec = cloneObj(e.before);
-        state.plans = state.plans.filter(function (x) { return String(x.id) !== String(e.pid); });
-        state.plans.push(rec);
-        syncTombRemove('p', e.pid);
-        return idbPut(STORE_PLANS, touchRec(rec)).then(function () { emit('plan'); snack('Restored ' + hN(rec.name) + ' to how it was'); });
+        if (!histCanRestore(e).ok) return Promise.resolve();
+        var current = planById(e.pid), prior = current ? cloneObj(current) : null;
+        var index = current ? state.plans.indexOf(current) : state.plans.length, ids = oldIds();
+        return histWritePlan(e.pid, e.before, index, false).then(function () {
+          histRestoreToast(e, e.before ? 'Restored ' + hN(e.name) + ' to how it was' : 'Restored: removed ' + hN(e.name), ids, function () {
+            return histWritePlan(e.pid, prior, index, true);
+          });
+        });
       };
       if (histPlanJ(cur) !== histPlanJ(e.after)) { confirmAsk(hN(e.name) + ' was changed again after this. Put it back to how it was before this change anyway?', 'Restore', go); return Promise.resolve(); }
       return go();
     }
     if (e.k === 'led') {
-      var r = cloneObj(e.r);
-      syncTombRemove('t', r.t.id);
-      restoreTxnRow(r);
-      e.undone = Date.now(); histSave();
-      snack('Restored ' + pesoFull(r.t.amount) + ' · ' + esc(r.t.category || r.t.account || 'entry'));
-      if (byId('setSheet') && byId('setSheet').getAttribute('data-sp') === 'hist') renderHistory();
-      return Promise.resolve();
+      var r = cloneObj(e.r), idsL = oldIds(), rows = r.mate ? [r.mate, r] : [r];
+      var snapshot = { adj: cloneObj(state.adj), adjSig: state.adjSig, moneyLog: cloneObj(state.moneyLog || []) };
+      var restoreSeq = Promise.resolve();
+      rows.forEach(function (leg) {
+        restoreSeq = restoreSeq.then(function () { syncTombRemove('t', leg.t.id); return restoreTxnRow(leg); });
+      });
+      return restoreSeq.then(function () {
+        histRestoreToast(e, 'Restored ' + pesoFull(r.t.amount) + ' · ' + esc(r.t.category || r.t.account || 'entry'), idsL, function () {
+          var tids = rows.map(function (leg) { return leg.t.id; });
+          // Exact reverse of the restore's accounting effect, not a fresh
+          // delete that might subtract a different share of a historical row.
+          state.txns = state.txns.filter(function (t) { return tids.indexOf(t.id) < 0; });
+          state.adj = cloneObj(snapshot.adj); state.adjSig = snapshot.adjSig;
+          state.moneyLog = cloneObj(snapshot.moneyLog);
+          var writes = tids.map(function (tid) {
+            syncTombAdd('t', tid); owedUnlinkTxn(tid); return idbDel(STORE_TX, tid);
+          });
+          writes.push(saveAdj(), idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }));
+          histTakeSnap(); return Promise.all(writes);
+        });
+      });
     }
-    var snap = e.before;
+    var snap = e.before, idsN = oldIds(), priorNumbers = { base: cloneObj(state.base), adj: cloneObj(state.adj), adjSig: state.adjSig, moneyLog: cloneObj(state.moneyLog || []) };
     return restoreReconSnapshot({ base: cloneObj(snap.base), adj: cloneObj(snap.adj), adjSig: snap.adjSig, moneyLog: (state.moneyLog || []).slice(0, snap.mlLen) })
-      .then(function () { snack('Restored your numbers to before: ' + e.t); });
+      .then(function () {
+        histRestoreToast(e, 'Restored your numbers to before: ' + e.t, idsN, function () {
+          return restoreReconSnapshot(priorNumbers, true);
+        });
+      });
   }
   function histDayLabel(at) {
     var d = new Date(at), t = parseISO(todayISO());
@@ -15868,12 +15942,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.14, live: new Date(2026, 11, 25, 22, 43) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.15, live: new Date(2026, 11, 25, 22, 53) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.15': ['Restoring a History item now offers Undo. Undo reverses only that restoration while the book is unchanged; newer financial changes block a stale Undo. Deleted transfers keep both legs for safe restoration.'],
     '76.14': ['Coach’s note on Home now uses only local rules. Alerts, mood, planning and debt calculations stay available without tokens. The online model is used when you send a chat message or explicitly test a connection.'],
     '76.13': ['Wallet shows each credit card’s editable statement bill below the outstanding balance. Manual bills apply only to that statement, reduce as payments post and return to automatic at the next cut. Settings retains billing dates only; bill edits appear in History without a Ledger adjustment.'],
     '76.12': ['Home separates this cycle’s held Saving for amounts from In pots (earlier pot balances), with older one-off savings shown separately when needed. Expand either row to see the breakdown. Total reserved savings, Free Cash, and future Peek calculations are unchanged.'],
