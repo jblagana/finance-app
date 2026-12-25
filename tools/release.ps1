@@ -163,6 +163,7 @@ $preflight = @(
   (Join-Path $repo "tools\smoke\smoke_seed.json"),
   (Join-Path $repo "tools\test_worker.mjs"),
   (Join-Path $repo "tools\test_ai_timeout.js"),
+  (Join-Path $repo "tools\test_pot_detail_compact.js"),
   (Join-Path $repo "worker\worker.js"),
   (Join-Path $root "check_site.py"),
   (Join-Path $root "test_chat_parser.py")
@@ -213,6 +214,10 @@ Gate "worker: node tools\test_worker.mjs (token + rate limits)" {
 # the LED, the Test message never shows the Worker URL's ?t= token.
 Gate "coach client: node tools\test_ai_timeout.js" {
   Set-Location $repo; node tools\test_ai_timeout.js
+}
+
+Gate "pot detail: node tools\test_pot_detail_compact.js" {
+  Set-Location $repo; node tools\test_pot_detail_compact.js
 }
 
 Write-Host ""
