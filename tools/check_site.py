@@ -1069,14 +1069,16 @@ def main():
           and "t: dayMonth(s.date)" in js  # v75.12: every tick is a date
           # the notes
           and "'73.65': [" in js)
-    check("v73.66 (boss: 'make coach fin and coachs note very funny and very roasty'): the coach card + the insights/recap one-liners got the roast treatment — every coach branch (negative free, prepay due, over-budget week, red-month pace, tight daily, on-track) now lands a roasty line, the 'On repeat' line and the coach-memory lines roast too, and the insights Today / Next-7-days / cycle / month + recap one-liners match. The NUMBERS are untouched — every line still quotes the same computed values (money(), d.daily, d.pace, remainders); only the words around them changed",
-          # (a) the coach's six branches are roasty (one marker per branch)
-          "your free cash is negative. Bold. Truly bold." in js
-          and "It is not optional, no matter what your wallet keeps saying." in js
-          and "The math is not your friend right now." in js
-          and "That is a plan, apparently." in js
-          and "We can do this, we just can\\'t do it today." in js  # the app string escapes the apostrophe (can\'t)
-          and "spend it, you have earned the guilt." in js
+    check("v73.66/v76.20: Home Coach uses compact local action/warning copy for negative free cash, prepay, shortfall, pace, tight daily, urgent actual bills and on-track; the existing memory/recap voice is unchanged",
+          "Pause extras: free cash is negative by " in js
+          and "for card prepay " in js
+          and " short this week." in js
+          and " short by payday." in js
+          and "Keep spending near " in js
+          and "Stay within today's headroom." in js
+          and "var urgent = homeDueSummary(d, rows).items[0];" in js
+          and "var afterWeek = r2(freeN - d.weekCost);" in js
+          and "if (sb) sb.hidden = !coreSub;" in js
           # (b) the 'On repeat' line + the coach memory roast
           and "They do not get less real just because you keep not looking at them." in js
           and "Progress is progress, I suppose." in js
@@ -2516,7 +2518,7 @@ def main():
           "daily: cycDays > 0 ? r2(Math.max(0, freeNetI) / cycDays) : 0," in js
           and "pace: paceC, paceMonth: pace," in js
           and "freeAfterPace: r2(freeNetI - r2(paceC * Math.max(0, cycDays - 1)))," in js
-          and "you reach payday" in js and "you end the month" not in js
+          and "short by payday" in js and "you end the month" not in js
           and "PART 51: v74.11 - one per-day number" in smoke
           and "'74.11': [" in js)
     check("v74.10 (logic review #3 + #10 + found on the way): days 29-31. dayInMonth clamps a day to its month; salaryDayOf accepts 1..31 (29-31 used to fall back to the 15th while Settings showed the typed day); cycleWindow / currentCycleMonth / the previous-cycle month / headroomWindow / the coach salary row derive from clamped paydays; the prepay date clamps (a 31st in November was Dec 1); the legacy ccDueData accepts 29-31 and clamps; the projection chart drops a card on its base account due_day (it read c.due — the manual due AMOUNT — as a day, so every card fell on the 15th). Smoke PART 50 (7) + the v73.57 chart expectations retargeted",

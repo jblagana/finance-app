@@ -1,3 +1,12 @@
+## 2026-12-25 - Concise local Home Coach note (A)
+
+> Also scan for unnecesary verbosity in the app or futile statements or stale parts etc, lets aim for easy to navigate app. Show me mockups of proposals
+> Ship abd
+
+Interpretation: Approved A. Home Coach note leads with one actionable headline and only a useful short detail when needed. Keep negative free cash, card prepay, shortfall, pace, tight daily and actual upcoming bill warnings, projection/floor amounts, due rows and all existing controls. No background AI generation and no change to chat persona or financial math. C excluded.
+
+Status: v76.20. Full release gates and focused compact Home and no-background AI regressions passed. Warnings, projections, chat behavior and financial records unchanged.
+
 ## 2026-12-25 - Compact Coach settings (B)
 
 > Also scan for unnecesary verbosity in the app or futile statements or stale parts etc, lets aim for easy to navigate app. Show me mockups of proposals
