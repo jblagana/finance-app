@@ -2106,7 +2106,7 @@ def main():
           and "'74.69': [" in js)
     check("v74.68 (boss: 'have u shipped everything from the latest mockup, such as in the img, or the done tab for committed'): All plans = Recurring (default) | One-offs | Done (paid one-offs + bought Saving-for one-offs + recurring with nothing left; the Paid bar is gone); the plan's sheet = pdHead (tile · name · line), the ₱ due card, Coming up (next 4 dates: changed / skipped · undo, tap = edit that date) and Before chips (paid / partial / unpaid / skipped)",
           "data-pltab=\"done\">Done" in js and "var planTab = 'rec';" in js
-          and "function pdHead(p, sub, tile) {" in js and "h += '<div class=\"pdlab\">Coming up</div>';" in js
+          and "function pdHead(p, sub, tile, menu) {" in js and "h += '<div class=\"pdlab\">Coming up</div>';" in js
           and "h += '<div class=\"pdlab\">Before</div><div class=\"hist-chips\">';" in js
           and "skipped · ↺ undo" in js and "' <span class=\"cmedit\">changed</span>'" in js
           and "data-paidbar" not in js

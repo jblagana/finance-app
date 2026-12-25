@@ -10737,9 +10737,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   function pesoShort(v) { var n = Number(v) || 0; return '₱' + (Math.abs(n - Math.round(n)) < 0.005 ? Math.round(n).toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }
   function mdShort(iso) { var d = parseISO(String(iso)); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate(); }
   function wdShort(iso) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][parseISO(String(iso)).getDay()] + ', ' + mdShort(iso); }
-  function pdHead(p, sub, tile) {
+  function pdHead(p, sub, tile, menu) {
     return '<div class="pdhead" data-grp="' + esc(p.id) + '"><span class="cmtile ' + (tile || 't-a') + '" aria-hidden="true">' + (isGoalPlan(p) && p.repeat ? potGlyphSolid() : cmInitial(p.name)) + '</span>' +
-      '<div class="pdht"><div class="pdn">' + esc(p.name || 'Plan') + '</div><div class="pdmeta">' + sub + '</div></div></div>';
+      '<div class="pdht"><div class="pdn">' + esc(p.name || 'Plan') + '</div><div class="pdmeta">' + sub + '</div></div>' + (menu || '') + '</div>';
   }
   function pdCard(k, amtTxt, side, sideCls, btns) {
     return '<div class="pdnext"><div class="k">' + k + '</div><div class="v"><b>' + amtTxt + '</b><span class="' + (sideCls || '') + '">' + side + '</span></div>' +
@@ -10758,38 +10758,62 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       it = it || { balance: 0, held: 0, goal: 0, pending: [], added: 0, used: 0 };
       var per = { daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly';
       var potNow = Number(planCurrent(p).amount) || 0; // v75.06: the top-up it is now (an Edit plan shows at once)
-      h += pdHead(p, 'Saving for · ' + pesoShort(potNow) + ' ' + cmPer(p) + (p.category ? ' · ' + esc(p.category) : ''), 't-b');
-      var side = it.goal > 0 ? 'of ' + amtOf(it.goal) + ' goal' : 'no goal';
+      var occP = planOccurrences(p); editD = occP[0] || String(p.date);
+      var menu = '<details class="pdpotmenu"><summary aria-label="Pot settings" title="Pot settings">⋯</summary><div class="pdpotmenulist">' +
+        '<button type="button" data-editp="' + esc(p.id) + '" data-editd="' + editD + '" data-editmode="plan">Edit plan</button>' +
+        '<button type="button" class="pddel" data-delp="' + esc(p.id) + '">Delete plan</button></div></details>';
+      h += pdHead(p, pesoShort(potNow) + ' ' + cmPer(p) + (p.category ? ' · ' + esc(p.category) : ''), 't-b', menu);
+      var side = it.goal > 0 ? 'of ' + pesoShort(it.goal) + ' goal' : 'no goal';
+      var pct = it.goal > 0 ? Math.max(0, Math.min(100, Math.round(it.held / it.goal * 100))) : 0;
       var est = '';
       if (it.goal > 0 && !it.full && p.repeat === 'monthly' && potNow > 0) {
         var mo = Math.ceil((it.goal - it.balance) / potNow), dd = new Date(); dd.setMonth(dd.getMonth() + mo);
-        est = ' Full by about ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getMonth()] + ' ' + dd.getFullYear() + ' at ' + amtOf(potNow) + ' a month.';
+        est = ' · Est. ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][dd.getMonth()] + ' ' + dd.getFullYear();
       }
-      h += '<div class="pdnext"><div class="k">' + (it.balance < 0 ? 'Pot balance · shortfall' : 'In the pot') + '</div><div class="v"><b' + (it.balance < 0 ? ' style="color:var(--bad)"' : '') + '>' + amtOf(it.balance) + '</b><span class="goalv">' + side + '</span></div>' +
-        (it.goal > 0 ? '<div class="cmpbar wide"><i style="width:' + Math.min(100, Math.round(it.held / it.goal * 100)) + '%"></i></div>' : '') +
-        '<div class="pdnote">' + (it.balance < 0 ? 'No cash held. Repayments and top-ups first cover the ' + amtOf(-it.balance) + ' shortfall.' : 'Held back from your free cash.') + est + '</div>' +
+      h += '<div class="pdnext pdpothero"><div class="k">' + (it.balance < 0 ? 'Pot balance · shortfall' : 'In the pot') + '</div><div class="v"><b' + (it.balance < 0 ? ' style="color:var(--bad)"' : '') + '>' + amtOf(it.balance) + '</b><span class="goalv">' + side + '</span></div>' +
+        (it.goal > 0 ? '<div class="cmpbar wide"><i style="width:' + pct + '%"></i></div>' : '') +
+        (it.balance < 0 ? '<div class="pdnote">No cash held. Repayments and top-ups first cover the ' + amtOf(-it.balance) + ' shortfall.' + (est ? ' ' + est.slice(3) : '') + '</div>' :
+          '<div class="pdpotmeta">' + (it.goal > 0 ? '<span>' + pct + '% funded' + est + '</span>' : '') + '<span>Held from free cash</span></div>') +
         '<div class="pdacts"><button type="button" class="act pdgo b" data-potuse="' + esc(p.id) + '">Pay from pot</button><button type="button" class="act ghost" data-potextra="' + esc(p.id) + '">Add extra</button></div></div>';
-      if (it.next) h += '<div class="pdnote">Next top-up: ' + amtOf(it.next.amount) + ' on ' + dayMonth(it.next.date) + ' — set aside automatically when its cycle starts.</div>'; // v74.87
+      if (it.next) h += '<div class="pdpotgroup pdpotnext"><div><div class="pdpotmut">Next top-up</div><div>' + dayMonth(it.next.date) + ' · Automatic</div></div><b class="goalv pdpotamt">' + amtOf(it.next.amount) + '</b></div>';
       var hist = [];
-      Object.keys(p.potAdds || {}).forEach(function (k) { hist.push({ d: /^\d{4}-/.test(k) ? k : '', k: k, t: /^\d{4}-/.test(k) ? 'added' : 'extra added', a: Number(p.potAdds[k]) || 0, s: 1 }); });
-      (it.auto || []).forEach(function (q) { hist.push({ d: q.date, t: q.ahead ? 'set aside · auto' : 'added · auto', a: q.amount, s: 1, sk: true }); }); // v74.87
-      planLinkedTxns(p.id).forEach(function (t) { hist.push({ d: t.date, t: 'used' + (t.note ? ' · ' + esc(t.note) : ''), a: Number(t.amount) || 0, s: -1 }); });
-      var potWait = {}; // v75.83: the Owed legs + who still owes the pot
+      Object.keys(p.potAdds || {}).forEach(function (k) { hist.push({ d: /^\d{4}-/.test(k) ? k : '', k: k, t: /^\d{4}-/.test(k) ? 'added' : 'extra added', title: /^\d{4}-/.test(k) ? 'Top-up' : 'Extra added', a: Number(p.potAdds[k]) || 0, s: 1 }); });
+      (it.auto || []).forEach(function (q) { hist.push({ d: q.date, t: q.ahead ? 'set aside · auto' : 'added · auto', title: 'Automatic top-up', a: q.amount, s: 1, sk: true }); });
+      planLinkedTxns(p.id).forEach(function (t) { hist.push({ d: t.date, t: 'used' + (t.note ? ' · ' + esc(t.note) : ''), title: 'Paid from pot', a: Number(t.amount) || 0, s: -1 }); });
+      var potWait = {};
       owedPotUses(p.id).forEach(function (u) {
-        hist.push({ d: u.d, t: (u.a < 0 ? esc(u.who) + ' paid back' : 'Owed · ' + esc(u.who)) + (u.note ? ' · ' + esc(u.note) : ''), a: Math.abs(u.a), s: u.a < 0 ? 1 : -1 });
+        hist.push({ d: u.d, t: (u.a < 0 ? 'Paid back' : 'Owed') + (u.note ? ' · ' + esc(u.note) : ''), title: esc(u.who), a: Math.abs(u.a), s: u.a < 0 ? 1 : -1 });
         if (!potWait[u.person]) potWait[u.person] = { who: u.who, left: owedPotLeft(u.person, p.id) };
       });
-      Object.keys(potWait).forEach(function (k) { if (potWait[k].left > 0.004) h += '<div class="pdnote">Waiting from ' + esc(potWait[k].who) + ': ' + amtOf(potWait[k].left) + ' back to this pot.</div>'; });
-      potDates(p, it.cut || today).forEach(function (d) { if (d > (it.cut || today)) return; var r = resolveOccurrence(p, d); if (r && r.skip) hist.push({ d: d, t: 'skipped', a: 0, s: 0, un: true }); });
+      var waiting = Object.keys(potWait).map(function (k) { return potWait[k]; }).filter(function (w) { return w.left > 0.004; });
+      if (waiting.length) {
+        var waitAll = waiting.reduce(function (n, w) { return n + w.left; }, 0);
+        h += '<div class="pdlab pdpotlab"><span>Awaiting repayment</span><span>' + amtOf(waitAll) + ' total</span></div><div class="pdpotgroup">';
+        waiting.forEach(function (w) { h += '<div class="pdpotwait"><span>' + esc(w.who) + '</span><b class="pdpotamt goalv">' + pesoShort(w.left) + '</b></div>'; });
+        h += '</div>';
+      }
+      potDates(p, it.cut || today).forEach(function (d) { if (d > (it.cut || today)) return; var r = resolveOccurrence(p, d); if (r && r.skip) hist.push({ d: d, t: 'Skipped', title: 'Top-up skipped', a: 0, s: 0, un: true }); });
       hist.sort(function (a, b) { return (a.d || '9') < (b.d || '9') ? 1 : -1; });
       if (hist.length) {
-        h += '<div class="pdlab">History</div>';
-        hist.slice(0, 12).forEach(function (x) {
-          h += '<div class="pdocc"><span>' + (x.d ? dayMonth(x.d) + ' · ' : '') + x.t + (x.un ? ' <button type="button" class="cmlink" data-unskip="' + esc(p.id) + '|' + x.d + '">undo</button>' : '') + (x.sk ? ' <button type="button" class="cmlink" data-potskip="' + esc(p.id) + '|' + x.d + '">skip</button>' : '') + '</span>' +
-            '<span class="' + (x.s > 0 ? 'goalv' : (x.s < 0 ? 'minus' : 'mut')) + '">' + (x.s > 0 ? '+ ' + amtOf(x.a) : (x.s < 0 ? '− ' + amtOf(x.a) : '—')) + '</span></div>';
-        });
+        var oldDetail = body.querySelector ? body.querySelector('[data-pot-older]') : null;
+        var expanded = oldDetail && oldDetail.open && oldDetail.getAttribute('data-pot-older') === String(p.id);
+        var entry = function (x) {
+          return '<div class="pdpotentry"><div class="pdpotentrycopy"><b>' + x.title + '</b><div class="pdpotmut">' +
+            (x.d ? dayMonth(x.d) + ' · ' : '') + x.t +
+            (x.un ? ' <button type="button" class="cmlink" data-unskip="' + esc(p.id) + '|' + x.d + '">Undo</button>' : '') +
+            (x.sk ? ' <button type="button" class="cmlink" data-potskip="' + esc(p.id) + '|' + x.d + '">Skip</button>' : '') +
+            '</div></div><b class="pdpotamt ' + (x.s > 0 ? 'goalv' : (x.s < 0 ? 'minus' : 'mut')) + '">' +
+            (x.s > 0 ? '+' + amtOf(x.a) : (x.s < 0 ? '−' + amtOf(x.a) : '—')) + '</b></div>';
+        };
+        h += '<div class="pdlab pdpotlab"><span>History</span><span>Newest first</span></div><div class="pdpotgroup pdpothistory">';
+        hist.slice(0, 4).forEach(function (x) { h += entry(x); });
+        if (hist.length > 4) {
+          h += '<details class="pdpotolder"' + (expanded ? ' open' : '') + ' data-pot-older="' + esc(p.id) + '"><summary><span class="pdpotshow">View older entries (' + (hist.length - 4) + ')</span><span class="pdpothide">Hide older entries</span></summary><div>';
+          hist.slice(4).forEach(function (x) { h += entry(x); });
+          h += '</div></details>';
+        }
+        h += '</div>';
       }
-      var occP = planOccurrences(p); editD = occP[0] || String(p.date);
     } else if (!p.repeat) {
       // a one-off
       var od = (planAllDates(p)[0]) || String(p.date), ro = resolveOccurrence(p, od);
@@ -10890,7 +10914,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         h += '</div>';
       }
     }
-    h += '<div class="pdfoot"><button type="button" class="act ghost" data-editp="' + esc(p.id) + '" data-editd="' + editD + '" data-editmode="plan">Edit plan</button>' +
+    if (!(isGoalPlan(p) && p.repeat)) h += '<div class="pdfoot"><button type="button" class="act ghost" data-editp="' + esc(p.id) + '" data-editd="' + editD + '" data-editmode="plan">Edit plan</button>' +
       '<button type="button" class="act ghost pddel" data-delp="' + esc(p.id) + '">Delete plan</button></div>';
     body.innerHTML = h;
     var q2 = function (sel, fn) { var ns = body.querySelectorAll ? body.querySelectorAll(sel) : []; for (var i = 0; i < ns.length; i++) ns[i].onclick = fn; };
@@ -15963,12 +15987,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.16, live: new Date(2026, 11, 25, 22, 56) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.17, live: new Date(2026, 11, 25, 23, 28) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.17': ['Savings pot details are more compact: grouped repayments, a clear next top-up, the latest four history entries with expandable older entries, and plan actions in the overflow menu. Balances and accounting rules are unchanged.'],
     '76.16': ['Committed → Saving for now shows savings pots as tappable two-column tiles with solid piggy-bank glyphs, balances and progress. Open a pot for its existing actions and history. One-off savings, auto top-ups, and reserve calculations are unchanged.'],
     '76.15': ['Restoring a History item now offers Undo. Undo reverses only that restoration while the book is unchanged; newer financial changes block a stale Undo. Deleted transfers keep both legs for safe restoration.'],
     '76.14': ['Coach’s note on Home now uses only local rules. Alerts, mood, planning and debt calculations stay available without tokens. The online model is used when you send a chat message or explicitly test a connection.'],

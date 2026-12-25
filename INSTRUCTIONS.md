@@ -1,3 +1,13 @@
+## 2026-12-25 - Compact savings pot detail
+
+> Propose mockups to tidy this
+> A scales too right
+> Ship that
+
+Interpretation: Ship approved compact option A for recurring savings pots only: compact hero with existing signed balance and goal/progress, concise automatic next top-up, grouped outstanding repayments and totals separate from cash held, latest four history entries with expandable older entries. Title, dates and long notes separated from right-aligned, nonwrapping amounts. Move Edit/Delete to header overflow, preserve Pay from pot, Add extra, skip/unskip and all existing accounting logic. Existing colors; no live ledger edits.
+
+Status: v76.17. Full release gate suite passed, including new compact detail regression (grouped repayment, negative/uncapped pots, older history and skip/undo, actions). Financial records and accounting unchanged.
+
 ## 2026-12-25 - Committed saving-for piggy-bank tiles
 
 > For saving for pots, show mockup options to use actual pot icons etc so its visual

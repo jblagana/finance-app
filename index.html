@@ -1267,6 +1267,37 @@ button.cmlink.pdnotpay{display:block;margin:10px auto 0;color:var(--bad);font-si
 .pcyc button.cmbtn.on{background:var(--info);color:#0b1430}
 #pdBody .hist-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0}
 #pdBody .hchip{height:30px;display:inline-flex;align-items:center;padding:0 11px;border-radius:999px;font-size:12px;font-weight:600}
+/* Compact recurring savings pot detail: same palette and all existing actions. */
+.pdpothero{margin-top:12px}
+.pdpothero .v{flex-wrap:wrap;gap:4px 10px}
+.pdpothero .v b{font-size:clamp(20px,6vw,27px);white-space:normal;overflow-wrap:anywhere}
+.pdpotmeta{display:flex;justify-content:space-between;gap:5px 10px;flex-wrap:wrap;color:var(--mut);font-size:11.5px;margin-top:7px}
+.pdpotmenu{position:relative;flex:0 0 40px;align-self:flex-start;z-index:3}
+.pdpotmenu summary,.pdpotolder summary{list-style:none;cursor:pointer}
+.pdpotmenu summary::-webkit-details-marker,.pdpotolder summary::-webkit-details-marker{display:none}
+.pdpotmenu summary{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:var(--card2);font-size:23px;line-height:1;color:var(--ink)}
+.pdpotmenulist{position:absolute;top:46px;right:0;width:158px;max-width:calc(100vw - 44px);border:1px solid var(--line);background:var(--card2);border-radius:12px;box-shadow:0 10px 25px #0005;overflow:hidden}
+.pdpotmenulist button{display:block;width:100%;border:0;border-radius:0;background:none;color:var(--ink);text-align:left;padding:13px;font:inherit;min-height:44px}
+.pdpotmenulist button+button{border-top:1px solid var(--line)}
+.pdpotmenulist button.pddel{color:var(--bad)}
+.pdpotgroup{background:var(--card2);border-radius:12px;padding:0 12px}
+.pdpotnext{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;margin-top:10px;font-size:13px}
+.pdpotmut{font-size:12px;color:var(--mut);line-height:1.4;overflow-wrap:anywhere}
+.pdpotnext b{font-size:15px}
+.pdpotlab{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;letter-spacing:.025em}
+.pdpotlab span:last-child{font-weight:500;text-transform:none;letter-spacing:0;text-align:right}
+.pdpotwait,.pdpotentry{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;font-size:13px}
+.pdpotwait>span,.pdpotentrycopy{flex:1;min-width:0;overflow-wrap:anywhere}
+.pdpotentrycopy>b{display:block;font-size:13.5px;margin-bottom:3px}
+.pdpotamt{flex:none;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.pdpotentry .minus{color:var(--bad)}.pdpotentry .mut{color:var(--mut)}
+.pdpotwait+.pdpotwait,.pdpotentry+.pdpotentry{border-top:1px solid var(--line)}
+.pdpotolder{border-top:1px solid var(--line)}
+.pdpotolder summary{padding:13px 0;text-align:center;color:var(--info);font-size:12.5px;font-weight:700;min-height:44px}
+.pdpotolder summary .pdpothide,.pdpotolder[open] summary .pdpotshow{display:none}
+.pdpotolder[open] summary .pdpothide{display:inline}
+.pdpotolder[open]>div{border-top:1px solid var(--line)}
+@media(max-width:340px){.pdpotamt{font-size:11px}.pdpotentrycopy>b{font-size:12px}.pdpothero .pdacts button{font-size:12px}.pdpotmenu{flex-basis:36px}.pdpotmenu summary{width:36px}}
 /* ---- Ledger ---- */
 #donut.card{border-radius:20px;padding:18px}
 #donut h2{font-size:13px;text-transform:none;letter-spacing:0;font-weight:500;margin:0}
