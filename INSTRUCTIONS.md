@@ -1,3 +1,16 @@
+## 2026-12-25 - Committed saving-for piggy-bank tiles
+
+> For saving for pots, show mockup options to use actual pot icons etc so its visual
+> I mean this for the one in saving for tab in committed tab
+> Like maybe piggybank icons glyphs etc
+> That i can open
+> B but propose better glyphs
+> Ship b2
+
+Interpretation: Approved B2 solid piggy-bank glyph in a compact two-column tile grid only for recurring savings pots in Committed → Saving for. Each tile shows exact signed balance, goal/progress (if defined), auto top-up state and opens its existing detail/history sheet. Preserve direct Skip when available. Keep one-off savings rows/actions, overall reserve total, pot math, existing palette and other tabs unchanged.
+
+Status: v76.16. Full release gates and the focused tile regression passed (goal progress, full/negative/uncapped pots, escaping, detail click and Skip). No financial record or calculation changes.
+
 ## 2026-12-25 - Undo a History restoration
 
 > When i resrore an entry from history, does it have undo button if i change my mind and un restore it
