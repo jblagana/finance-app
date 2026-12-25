@@ -628,9 +628,10 @@
     var got = findPaidTxn({}, {planId:p.id,date:date,name:ro.name,amount:due});
     var paid = r2(Number(got && got.amount) || 0);
     var remaining = r2(Math.max(0,due-paid)), total = r2(paid+Number(amount));
-    var shortfall = r2(due-total);
-    if (!(shortfall > 0.004) || !(remaining > 0)) return null;
-    return {plan:p,date:date,name:ro.name,due:due,paid:paid,remaining:remaining,total:total,shortfall:shortfall};
+    var delta = r2(total-due);
+    if (!(Math.abs(delta) > 0.004) || !(remaining > 0)) return null;
+    return {plan:p,date:date,name:ro.name,due:due,paid:paid,remaining:remaining,total:total,
+      shortfall:Math.max(0,-delta),excess:Math.max(0,delta)};
   }
   function planPaymentOverride(preview, scope) {
     if (!preview || (scope !== 'this' && scope !== 'following')) return null;
@@ -7190,8 +7191,10 @@
     panel.hidden=!preview;
     if (form && form.classList) form.classList.toggle('plan-adjusting',!!preview);
     if (preview) {
-      byId('planAdjustGap').textContent=money(preview.shortfall)+' less than the amount due';
-      byId('planAdjustPartialText').textContent='Keep '+money(preview.shortfall)+' due';
+      var excess=preview.excess>0.004;
+      byId('planAdjustGap').textContent=money(excess?preview.excess:preview.shortfall)+(excess?' more than the amount due':' less than the amount due');
+      byId('planAdjustDefaultLabel').textContent=excess?'Keep plan unchanged':'Partial payment';
+      byId('planAdjustPartialText').textContent=excess?'Log the actual payment; no credit to future dues':'Keep '+money(preview.shortfall)+' due';
       byId('planAdjustThisText').textContent='Set '+fmtDate(preview.date)+' to '+money(preview.total)+'; later payments unchanged';
       byId('planAdjustAfterText').textContent='Set this and future regular payments to '+money(preview.total);
     }
@@ -15777,12 +15780,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.10, live: new Date(2026, 11, 25, 19, 58) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.11, live: new Date(2026, 11, 25, 20, 19) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.11': ['A linked recurring payment above the due now uses the same adjustment choices. Keep the plan unchanged by default, or change this bill or future regular payments. No excess is automatically credited to a future due.'],
     '76.10': ['Linked recurring payments below the due now offer partial payment, just this one, or this one and after. The cleaner plan row has its own Link or Unlink button. Changes are saved with the payment and can be undone together.'],
     '76.09': ['Peek now deducts only projected Food spending, using your Food budget or the average Food spending per logged day. Other spending and current balances are unchanged.'],
     '76.08': ['Savings pots now show negative balances instead of hiding shortfalls. Owed payback previews explain how much covers a shortfall and how much is newly held. No balances or records are changed by the update.'],
