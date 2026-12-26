@@ -16107,12 +16107,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.25, live: new Date(2026, 11, 26, 1, 41) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.26, live: new Date(2026, 11, 26, 18, 41) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.26': ['The tour keeps its coach marks clear of the iPhone notch, header and home indicator. It highlights just the Free Cash amount, cycle arrows and individual navigation controls; short explanations, step count and skip keep the walkthrough easy to follow.'],
     '76.25': ['Coach Fin lists outstanding plans using the same payment and occurrence rules as Committed. Paid or skipped plans are not marked overdue, partial payments show the remainder, and saving goals are distinct from unpaid bills. No past records are changed.'],
     '76.24': ['Coach replies use the original compact width, with tidy plan rows and complete currency amounts. Shorter replies support safe Markdown headings, bold, lists and inline code. Existing chat actions, privacy and financial records are unchanged.'],
     '76.23': ['Learned categories now highlight the correct Add expense chip and show when auto-selected. Explicit category choices win. Coach recognizes learned notes with an account suffix. All numbers has a compact Learned categories management row. No past records or AI usage change.'],
@@ -17877,7 +17878,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   function isShown(el) { return !!(el && el.offsetWidth && el.offsetHeight); }
   function tabBtn(t) { return document.querySelector('#tabs [data-tab="' + t + '"]'); }
   function tourStops(kind) {
-    var hero = byId('hero'), heroOn = isShown(hero), home = heroOn ? hero : (isShown(byId('homeEmpty')) ? byId('homeEmpty') : byId('homeGreet'));
+    var hero = byId('hero'), heroOn = isShown(hero), empty = byId('homeEmpty');
+    var home = heroOn ? byId('heroTourSummary') : (isShown(empty) ? (empty.querySelector('.note') || empty) : byId('homeGreet'));
     var arrows = byId('cbSegCycle'), arrowsOn = isShown(arrows);
     var numsAt = isShown(byId('homeOpenSet')) ? byId('homeOpenSet') : byId('setBtn');
     var openNums = function () { openSheet('numSheet'); };
@@ -17886,9 +17888,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     if (kind === 'tour') return [
       // v75.55 (boss: 'live check the tour if it looks great for all steps'): on an empty book the ring sits on the
       // empty card, so the copy says what it turns into; Plans and the Ledger are two stops (one ring took in the +)
-      { el: home, t: 'Your money at a glance', c: heroOn ? 'Free Cash is what\u2019s left of this cycle once your bills and plans are paid. It moves with every entry.' : 'Once your numbers are in, this card shows Free Cash: what\u2019s left of this cycle once your bills and plans are paid.', sample: heroOn ? '' : SAMPLE_HERO },
-      { el: arrowsOn ? arrows : home, t: 'Peek ahead', c: (arrowsOn ? 'The arrows' : 'Arrows on that card') + ' step through the next 5 cycles: what carries over, your salary, what\u2019s coming out and what\u2019s free at the end.', sample: arrowsOn ? '' : SAMPLE_STEP },
-      { el: byId('addBtn'), t: 'Add anything with +', c: 'Expense, Money in, or Move between your accounts. Type the amount, pick how you paid, and that\u2019s it.' },
+      { el: home, t: 'Free cash', c: heroOn ? 'Free Cash is what\u2019s left this cycle after bills and plans are paid.' : 'Once your numbers are in, this card shows Free Cash: what\u2019s left of this cycle once your bills and plans are paid.', sample: heroOn ? '' : SAMPLE_HERO },
+      { el: arrowsOn ? arrows : home, t: 'Peek ahead', c: (arrowsOn ? 'Use the arrows' : 'Use the arrows on that card') + ' to see your next five salary cycles.', sample: arrowsOn ? '' : SAMPLE_STEP },
+      { el: byId('addBtn'), t: 'Add anything', c: 'Log an expense, income or transfer using the + button.' },
       { el: tabBtn('money'), t: 'Plans', c: 'Your bills, debts and what you\u2019re saving for. Their dues come out of Free Cash before you spend it.' },
       { el: tabBtn('ledger'), t: 'Ledger', c: 'Every day you logged, newest first. Tap a day for its breakdown.' },
       { el: tabBtn('owed'), t: 'Owed', c: 'Keep track of who owes whom. Link a friend and the entries show up on both phones.' }
@@ -17904,29 +17906,106 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     };
     return P[kind] ? [P[kind]] : [];
   }
+  // Choose a side without overlapping the spotlight. A cramped viewport gets
+  // a scrollable card; if neither side is usable, use a safe standalone card.
+  function tourPlacement(rect, bounds, height) {
+    var gap = 14, room = Math.max(1, bounds.bottom - bounds.top);
+    var below = Math.max(bounds.top, rect.bottom + gap);
+    var above = Math.min(bounds.bottom, rect.top - gap);
+    var down = Math.max(0, bounds.bottom - below), up = Math.max(0, above - bounds.top);
+    if (height <= down) return {top:below, height:height, side:'below'};
+    if (height <= up) return {top:above-height, height:height, side:'above'};
+    if (down >= up && down >= 110) return {top:below, height:down, side:'below'};
+    if (up >= 110) return {top:bounds.top, height:up, side:'above'};
+    var h = Math.min(height, room);
+    return {top:bounds.top + (room-h)/2, height:h, side:'none'};
+  }
   var tourRun = function () {};
   function bindUserTour() {
     var dialog = byId('userTour');
     if (!dialog || typeof dialog.showModal !== 'function') return;
     var step = 0, replay = false, originTab, target, stops = [], point = false, pending = null;
-    var card = byId('tourCard'), ring = byId('tourFocus');
-    function position() {
+    var card = byId('tourCard'), ring = byId('tourFocus'), pointer = byId('tourPointer');
+    function safeBounds() {
+      var d = dialog.getBoundingClientRect(), vv = window.visualViewport;
+      var insets = window.getComputedStyle(byId('tourInsets'));
+      function pad(key) { return parseFloat(insets[key]) || 0; }
+      var vt = vv ? vv.offsetTop : 0, vl = vv ? vv.offsetLeft : 0;
+      var vb = Math.min(d.bottom, vt + (vv ? vv.height : dialog.clientHeight));
+      var vr = Math.min(d.right, vl + (vv ? vv.width : dialog.clientWidth));
+      var safeTop = Math.max(d.top, vt + pad('paddingTop')) + 12;
+      var safeBottom = vb - pad('paddingBottom') - 12;
+      var head = byId('topbar').getBoundingClientRect(), nav = byId('bottombar').getBoundingClientRect();
+      var top = Math.max(safeTop, head.bottom + 12), bottom = Math.min(safeBottom, nav.top - 8);
+      // Extremely short viewports can run out of space between app bars.
+      // Preserve the hardware insets and show a scrolling standalone panel.
+      if (bottom - top < 110) { top = safeTop; bottom = safeBottom; }
+      return {top:top, bottom:Math.max(top+1,bottom), left:Math.max(d.left,vl+pad('paddingLeft'))+12,
+        right:vr-pad('paddingRight')-12, safeTop:safeTop-8, safeBottom:safeBottom+8, origin:d};
+    }
+    function position(allowScroll) {
       if (!dialog.open || !target) return;
-      var rect = target.getBoundingClientRect();
-      ring.style.left = rect.left - 3 + 'px';
-      ring.style.top = rect.top - 3 + 'px';
-      ring.style.width = rect.width + 6 + 'px';
-      ring.style.height = rect.height + 6 + 'px';
-      var height = card.offsetHeight, room = dialog.clientHeight;
-      var below = rect.bottom + 14;
-      card.style.top = Math.max(8, Math.min(room - height - 8,
-        below + height < room - 8 ? below : rect.top - height - 14)) + 'px';
+      var bounds = safeBounds(), d = bounds.origin, rect = target.getBoundingClientRect();
+      var chrome = target.closest && (target.closest('#bottombar') || target.closest('#topbar'));
+      card.style.left = ((bounds.left+bounds.right)/2-d.left) + 'px';
+      card.style.width = Math.max(1,Math.min(350,bounds.right-bounds.left)) + 'px';
+      card.style.maxHeight = 'none';
+      var height = card.offsetHeight;
+      var place = tourPlacement(rect,bounds,height);
+      // For Home content, prefer the approved below-target coach mark. Scroll
+      // the short target below the header if the full mark can fit beneath it.
+      if (allowScroll === true && !chrome && place.side !== 'below' &&
+          rect.height + height + 20 <= bounds.bottom-bounds.top && document.scrollingElement) {
+        document.scrollingElement.scrollTop += rect.top-(bounds.top+6);
+        rect = target.getBoundingClientRect();
+        bounds = safeBounds(); d = bounds.origin;
+        place = tourPlacement(rect,bounds,height);
+      }
+      if (allowScroll === true && !chrome && target.scrollIntoView &&
+          (rect.top < bounds.top || rect.bottom > bounds.bottom || place.height < height || place.side === 'none')) {
+        target.scrollIntoView({block:'center',behavior:'instant'});
+        rect = target.getBoundingClientRect();
+        bounds = safeBounds(); d = bounds.origin;
+        place = tourPlacement(rect,bounds,height);
+        if (place.height < height || rect.top < bounds.top || rect.bottom > bounds.bottom) {
+          var scroller = document.scrollingElement;
+          if (scroller) {
+            // Prefer revealing the control near the top of the content so the
+            // explanation can sit below it, unless only the upper side fits.
+            var goal = bounds.top+6;
+            if (rect.height+height+20 > bounds.bottom-bounds.top && rect.top >= bounds.top)
+              goal = bounds.bottom-rect.height-6;
+            scroller.scrollTop += rect.top-goal;
+            rect = target.getBoundingClientRect();
+            bounds = safeBounds(); d = bounds.origin;
+            place = tourPlacement(rect,bounds,height);
+          }
+        }
+      }
+      card.style.maxHeight = Math.max(1, place.height) + 'px';
+      card.style.top = (place.top-d.top) + 'px';
+      var x1 = Math.max(bounds.left-8,rect.left-3), x2 = Math.min(bounds.right+8,rect.right+3);
+      var y1 = Math.max(chrome ? bounds.safeTop : bounds.top-3,rect.top-3);
+      var y2 = Math.min(chrome ? bounds.safeBottom : bounds.bottom+3,rect.bottom+3);
+      var anchored = place.side !== 'none' && x2>x1 && y2>y1;
+      ring.hidden = !anchored;
+      dialog.classList.toggle('tour-unanchored',!anchored);
+      if (anchored) {
+        ring.style.left = x1-d.left+'px'; ring.style.top = y1-d.top+'px';
+        ring.style.width = x2-x1+'px'; ring.style.height = y2-y1+'px';
+      }
+      var cardRect = card.getBoundingClientRect(), arrowGap = place.side === 'below' ? cardRect.top-rect.bottom : rect.top-cardRect.bottom;
+      pointer.hidden = !anchored || arrowGap > 28 || arrowGap < 9;
+      if (!pointer.hidden) {
+        pointer.setAttribute('data-side',place.side);
+        pointer.style.left = Math.max(cardRect.left+18,Math.min(cardRect.right-18,(x1+x2)/2))-d.left+'px';
+        pointer.style.top = (place.side==='below' ? cardRect.top-8 : cardRect.bottom-1)-d.top+'px';
+      }
     }
     function render() {
       var s = stops[step];
       target = s.el;
-      if (target && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });
-      byId('tourCount').textContent = point ? 'Get started' : (step + 1) + ' of ' + stops.length;
+      byId('tourCount').textContent = point ? 'Get started' : (step + 1) + ' / ' + stops.length;
       byId('tourTitle').textContent = s.t;
       byId('tourCopy').textContent = s.c;
       var smp = byId('tourSample');
@@ -17934,8 +18013,10 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       smp.hidden = !s.sample;
       byId('tourBack').textContent = point ? 'Not now' : (step ? 'Back' : 'Skip tour');
       byId('tourNext').textContent = point ? (s.doLabel || 'Do it') : (step === stops.length - 1 ? 'Done' : 'Next');
-      position();
+      byId('tourSkip').hidden = point || step === 0;
+      position(true);
       byId('tourTitle').focus({preventScroll:true});
+      window.requestAnimationFrame(function () { position(true); });
     }
     tourRun = function (kind, fromSettings) {
       if (dialog.open) return;
@@ -17953,6 +18034,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     };
     byId('tourReplay').onclick = function () { tourRun('tour', true); };
     byId('tourBack').onclick = function () { if (!point && step) { step--; render(); } else dialog.close(); };
+    byId('tourSkip').onclick = function () { dialog.close(); };
     byId('tourNext').onclick = function () {
       if (point) { pending = stops[0].act || null; dialog.close(); return; }
       if (step < stops.length - 1) { step++; render(); } else dialog.close();
@@ -17965,8 +18047,12 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var back = byId(replay ? 'tourReplay' : 'tourStart');
       if (back) back.focus();
     };
-    window.addEventListener('resize', position);
+    window.addEventListener('resize', function () { position(true); });
     window.addEventListener('scroll', position, true);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', function () { position(true); });
+      window.visualViewport.addEventListener('scroll', position);
+    }
     renderStart();
   }
 
