@@ -1,3 +1,11 @@
+## 2026-12-26 - Ledger Transactions heading
+
+> Ship that transactions rename in ledger
+
+Interpretation: Ship the label-only part of the approved C mockup: rename the Ledger card's “Your expenses” heading to “Transactions” because it also includes income, transfers, and adjustments. Keep the Ledger screen/tab name, existing filters, Plans, bookkeeping and records unchanged.
+
+Status: v76.27. Heading regression and full release gates passed. Ledger tab, filters, financial calculations and records unchanged.
+
 ## 2026-12-26 - iPhone-safe tour
 
 > Replan tour based on snip from iphone consodering top blur and notch of ip11

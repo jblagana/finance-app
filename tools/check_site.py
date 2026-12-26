@@ -2367,6 +2367,11 @@ def main():
           and "ea.onclick = openNumFromSet;" in js
           and all(('id="' + k + '"') in html for k in ["setBaseSum", "setNumOpen", "aiRemoteToggle", "aiForceOnline", "aiRemoteUrl", "aiRemoteTest", "aiByoProvider", "aiByoKey", "expJson", "expCsv", "impBtn", "impFile", "bkBase", "wnSec", "wnList", "themeSeg"])
           and "'74.37': [" in js)
+    check("v76.27: the Ledger card says Transactions; tab stays Ledger and both filters remain",
+          '<h2 style="margin:0;flex:1">Transactions</h2>' in html
+          and '<h2 style="margin:0;flex:1">Your expenses</h2>' not in html
+          and '<button type="button" class="tab" data-tab="ledger">Ledger</button>' in html
+          and 'id="mlFilter"' in html and 'id="mlFilterM"' in html)
     check("v74.36 (boss: 'for the your expenses card in ledger, use the layout in mockup'): the Ledger list groups rows by day (.ml-grp + .ml-day with the day's spend total), each row is a compact button (tile · title · one sub line · amount) that opens its details + Edit / Delete, and the payment-method filter is a chip row (#mlChips; #mlFilterM holds the value, hidden)",
           'id="mlChips"' in html
           and ".ml-fbar select+select{display:none}" in html

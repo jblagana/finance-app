@@ -16107,12 +16107,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.26, live: new Date(2026, 11, 26, 18, 41) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.27, live: new Date(2026, 11, 26, 18, 47) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.27': ['Ledger now calls its list Transactions, since it includes expenses, income, transfers and adjustments. The Ledger tab, filters and records are unchanged.'],
     '76.26': ['The tour keeps its coach marks clear of the iPhone notch, header and home indicator. It highlights just the Free Cash amount, cycle arrows and individual navigation controls; short explanations, step count and skip keep the walkthrough easy to follow.'],
     '76.25': ['Coach Fin lists outstanding plans using the same payment and occurrence rules as Committed. Paid or skipped plans are not marked overdue, partial payments show the remainder, and saving goals are distinct from unpaid bills. No past records are changed.'],
     '76.24': ['Coach replies use the original compact width, with tidy plan rows and complete currency amounts. Shorter replies support safe Markdown headings, bold, lists and inline code. Existing chat actions, privacy and financial records are unchanged.'],
