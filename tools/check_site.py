@@ -1979,7 +1979,7 @@ def main():
           and 'id="hdCoach"' in html and 'id="hdKicker"' in html and 'id="hdTitle"' in html and "function renderHead()" in js
           and "byId('hdLed')" in aijs
           and 'id="heroPill"' in html
-          and 'id="committedBar"' in html and "function cyclePlanPaid()" in js
+          and 'id="planToolbar"' in html and "function cyclePlanPaid()" in js
           and 'id="dailyBox"' in html and "function renderDailyBars(" in js
           and 'id="addKeypad"' in html and "function renderAddChips()" in js and "function wireAddKeypad()" in js
           and 'id="themeSeg"' in html and "function applyTheme(" in js
@@ -2097,7 +2097,7 @@ def main():
           and "out.items.push({ name: it.p.name, date: it.date, amount: it.amount, starts: true });" in js
           and "'74.71': [" in js)
     check("v74.70 (boss: 'should it be lock or lock in' -> 'how about saving for things like gym, it doesnt do well as mark bought' -> 'ok'): the Saving-for one-off button reads Mark paid (row + sheet), a pot's reads Pay from pot; no user-facing Lock left",
-          ">Mark paid</button></div></div>'; // v74.70" in js
+          ">Mark paid</button></div></div></div>'; // v74.70" in js
           and ">Pay from pot</button>" in js and ">Use from pot<" not in js
           and ">Lock</button>" not in js and "Lock · I bought it" not in js
           and "'74.70': [" in js)
@@ -2121,8 +2121,8 @@ def main():
           and "'74.67': [" in js)
     check("v74.66 (boss: 'redesign the commited tab, especially the recurring ones ... texts that make it look cluttered or resize the card awkwardly' -> boards 12/12b/12c -> 'ship the committed redesign'): the top card = still to pay this cycle + a plain over-free warning; #plans = This cycle (cmCycleItems, by date, paid ticked, +N more) / Saving for (Lock, pot asks) / All plans (tabs, tidy cmRow rows with no buttons); a tap opens #planDetSheet (renderPlanDetail: Mark paid / Skip or move / dates / Edit / Delete; pot: Use / Add extra / asks / history)",
           "function cmRow(o) {" in js and "function cmCycleItems() {" in js and "function renderPlanDetail() {" in js
-          and "function renderCommittedTop(cyc) {" in js and "function openPlanDetail(pid) {" in js
-          and 'id="planDetSheet"' in html and 'id="pdBody"' in html and 'id="committedCnt"' in html
+          and "function renderCommittedTop(cyc, sd) {" in js and "function openPlanDetail(pid) {" in js
+          and 'id="planDetSheet"' in html and 'id="pdBody"' in html and 'id="committedOf"' in html and 'id="planToolbar"' in html
           and "Still to pay this cycle" in html
           and "q1('[data-grp]', function () { openPlanDetail(this.getAttribute('data-grp')); });" in js
           and "'74.66': [" in js)
@@ -2733,7 +2733,7 @@ def main():
           and ".ml-badge{position:absolute;" in html
           and "--note:#d5ddec" in html and "--note:#26313D" in html)
     check("v74.88 (boss: 'repoition the add plan button in the commited tab' -> 'All plans header'): the dashed full-width #planAddBtn under the whole list is hidden (kept as the plan sheet's opener); a '＋ New' pill (data-cmnew) sits on the right of the ALL PLANS section label beside the count and clicks it; with no plans the empty card carries a full-width '＋ New plan'",
-          "order:1;width:100%" in html  # v75.75 retarget: #planAddBtn is the full-width + Add plan again
+          "order:1;width:auto" in html  # v76.28: compact + Add plan alongside contextual total
           and "class=\"cmnew wide\" data-cmnew>＋ New plan</button>" in js
           and "button.cmnew{" in html
           and "'74.88': [" in js)
@@ -2770,7 +2770,7 @@ def main():
           '<div class="hgrp">' in html and 'id="hdLive"' in html and 'id="liveSheet"' in html and 'id="hdPlan"' not in html
           and html.index('id="hdCoach"') < html.index('id="hdLive"') < html.index('id="setBtn"')
           and html.index('id="liveSheet"') < html.index('id="reconcile"') < html.index('id="recapSheet"')
-          and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:100%" in html
+          and "function openLive()" in js and "if (hdLive) hdLive.onclick = openLive;" in js and "order:1;width:auto" in html
           and "'75.75': [" in js and "PART 110: v75.75" in smoke)
     check("v75.92: the salary form offers cycle coverage without a record-only checkbox",
           'id="f_salaryCycle"' in html and 'id="f_salaryRecorded"' not in html and "salaryRecordedRow" not in js)
@@ -3049,7 +3049,7 @@ def main():
           "function planCurrent(p) {" in js and "function planLeftCount(p, fromISO) {" in js and "function planRuleAt(p, dateISO, raw) {" in js
           and "if (e && e.skip && e.was && e.was.applyFrom) e = e.was;" in js
           and "res.edited = res.name !== cur.name" in js
-          and "set('committedCnt', '');" in js
+          and "set('committedOf', (items.length - nPaid) + ' of ' + items.length + ' left'" in js
           and "PART 84: v75.06" in smoke
           and "'75.06': [" in js)
     check("v75.05 (boss: 'check the current edit behavior for saving for and expenses' -> 'Fix editing first'): Edit plan edits the whole plan (Repeats / Payments left / a pot's Goal, This one and after picked); a Coming-up date stays a one-date edit; a Saving-for one-off has no date field; a pot has no Skip",
