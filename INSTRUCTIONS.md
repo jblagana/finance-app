@@ -1,3 +1,13 @@
+## 2026-12-26 - iPhone-safe tour
+
+> Replan tour based on snip from iphone consodering top blur and notch of ip11
+> Mockup
+> Ship
+
+Interpretation: Approved adaptive coach marks: focus Free Cash label/amount, cycle selector, and individual navigation controls; position compact explanation away from focus, sticky blurred header/notch and home indicator; support back, next, visible step, skip and accessible focus. Preserve six stops and Get started actions. Verify at 414×896 and smaller/empty-book layouts; no financial changes.
+
+Status: v76.26. All release gates passed. All six steps, back/skip and replay verified in Chromium with simulated iPhone 11 safe areas (414×896), populated and empty books, plus 375×667, 320×568 and landscape. No real financial data was used or changed. Physical iPhone not tested.
+
 ## 2026-12-26 - Coach plan list payment truth
 
 > Why that red entry stil there

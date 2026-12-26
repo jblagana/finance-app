@@ -2118,13 +2118,22 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
 .debt-preview summary{padding:6px 0;cursor:pointer}
 </style>
 <style>
-#userTour{color:var(--ink);background:transparent;border:0;padding:0;margin:0;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden}
+#userTour{color:var(--ink);background:transparent;border:0;padding:0;margin:0;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden}
 #userTour::backdrop{background:transparent}
+#userTour.tour-unanchored::backdrop{background:rgba(7,12,22,.66)}
+#tourInsets{position:absolute;inset:0;visibility:hidden;pointer-events:none;padding:var(--tour-safe-top,env(safe-area-inset-top)) var(--tour-safe-right,env(safe-area-inset-right)) var(--tour-safe-bottom,env(safe-area-inset-bottom)) var(--tour-safe-left,env(safe-area-inset-left))}
 #tourFocus{position:absolute;border:2px solid var(--acc);border-radius:12px;box-shadow:0 0 0 200vmax rgba(7,12,22,.66);pointer-events:none}
-#tourCard{box-sizing:border-box;position:absolute;left:50%;transform:translateX(-50%);width:min(350px,calc(100% - 24px));max-height:90%;overflow:auto;padding:16px;background:var(--card);border:1px solid var(--acc);border-radius:16px;box-shadow:0 10px 36px #0005}
-#tourCard h2{color:var(--ink);font-size:20px;text-transform:none;margin:5px 0}
-#tourCard p{margin:5px 0 12px}
-.tourActions{display:flex;gap:10px}.tourActions button{flex:1}
+#tourCard{box-sizing:border-box;position:absolute;left:50%;transform:translateX(-50%);width:min(350px,calc(100% - 24px));max-height:90%;overflow:auto;overscroll-behavior:contain;padding:14px 16px;background:var(--card);border:1px solid var(--acc);border-radius:16px;box-shadow:0 10px 36px #0005}
+#tourCard h2{color:var(--ink);font-size:19px;text-transform:none;letter-spacing:0;margin:3px 0 4px}
+#tourTitle:focus{outline:none}
+#tourCard p{margin:4px 0 12px}
+.tourMeta{display:flex;justify-content:space-between;align-items:center;min-height:24px;color:var(--mut);font-size:12px;font-weight:600}
+#tourSkip{border:0;padding:0 4px;background:transparent;color:var(--mut);font:inherit;min-height:32px;cursor:pointer}
+#tourFocus[hidden],#tourPointer[hidden],#tourSkip[hidden]{display:none}
+#tourPointer{position:absolute;width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;transform:translateX(-50%);pointer-events:none;z-index:1}
+#tourPointer[data-side="below"]{border-bottom:9px solid var(--acc)}
+#tourPointer[data-side="above"]{border-top:9px solid var(--acc)}
+.tourActions{display:flex;gap:10px}.tourActions button{flex:1;min-width:0;min-height:44px;padding:10px 8px}
 #tourSample{background:var(--card2);padding:10px;border-radius:10px;margin-bottom:12px}
 #tourSample small{display:block;color:var(--mut);font-size:12px}#tourSample b{display:block;color:var(--ink);font-size:22px;margin:2px 0}
 .tsstep{display:flex;justify-content:space-between;align-items:center;color:var(--ink);font-weight:600}.tsstep span{color:var(--acc);font-size:20px;padding:0 8px}
@@ -2212,8 +2221,10 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
     </div>
 
     <section id="hero" class="card hero" style="display:none">
-      <div class="hero-k"><span>Free Cash · after bills &amp; plans</span><span class="hero-pill" id="heroPill"></span></div>
-      <div class="hero-v" id="heroFree">—</div>
+      <div id="heroTourSummary">
+        <div class="hero-k"><span>Free Cash · after bills &amp; plans</span><span class="hero-pill" id="heroPill"></span></div>
+        <div class="hero-v" id="heroFree">—</div>
+      </div>
       <div class="hero-sub" id="heroSub"></div>
       <button type="button" class="hdue" id="heroDues" aria-controls="digBody" hidden></button>
       <!-- v73.34: the cycle block — This cycle by default, tap Next cycle
@@ -3009,9 +3020,12 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
   <button id="swReload" type="button">Reload</button>
 </div>
 <dialog id="userTour" aria-labelledby="tourTitle" aria-describedby="tourCopy">
+  <div id="tourInsets" aria-hidden="true"></div>
   <div id="tourFocus" aria-hidden="true"></div>
+  <div id="tourPointer" aria-hidden="true" hidden></div>
   <section id="tourCard">
-    <small id="tourCount"></small><h2 id="tourTitle" tabindex="-1"></h2><p id="tourCopy"></p>
+    <div class="tourMeta"><small id="tourCount"></small><button type="button" id="tourSkip" hidden>Skip</button></div>
+    <h2 id="tourTitle" tabindex="-1"></h2><p id="tourCopy"></p>
     <div id="tourSample" hidden></div>
     <div class="tourActions"><button class="act ghost" type="button" id="tourBack"></button><button class="act" type="button" id="tourNext"></button></div>
   </section>
