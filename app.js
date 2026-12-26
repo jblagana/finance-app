@@ -10594,7 +10594,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // with Lock, pots with their asks) and ALL PLANS (the One-offs / Recurring tabs, tidy rows). Every row is the same
   // shape — tile · name · one short line | amount · status — with NO buttons on it: a tap opens the plan's sheet
   // (renderPlanDetail), where Mark paid / Skip or move / the dates / Edit / Delete live.
-  var cmCycleAll = false; // the This-cycle list's "+N more" (in-memory)
+  var cmCycleAll = false, cmPaidAll = false; // the This-cycle list's "+N more" (in-memory)
   var planDetId = null;   // the plan whose sheet is open
   function cmRow(o) {
     return '<div class="' + o.cls + ' cmrow"' + (o.attr || '') + ' role="button" tabindex="0">' +
@@ -10667,33 +10667,35 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     items.sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : String(a.nm).localeCompare(String(b.nm))); });
     return { cd: cd, items: items };
   }
-  function renderCommittedTop(cyc) {
+  function renderCommittedTop(cyc, sd) {
     var sumEl = byId('committedSum'); if (!sumEl) return;
     var committed = cyclePlanDeduction(), paid = cyclePlanPaid();
     var d = insightsData();
     var freeN = d && d.freeNet != null ? d.freeNet : (d ? d.free : null);
-    if (!(committed > 0.004 || paid > 0) || freeN == null) { sumEl.style.display = 'none'; return; }
-    sumEl.style.display = '';
     var items = (cyc && cyc.items) || [];
     var nPaid = items.filter(function (x) { return x.paid >= x.am - 0.005; }).length;
-    var tot = r2(committed + paid);
     var set = function (id, v, html) { var e = byId(id); if (e) { if (html) e.innerHTML = v; else e.textContent = v; } };
-    set('committedSumV', money(committed), true);
-    var bEl = byId('committedBar'); if (bEl) bEl.style.width = (tot > 0 ? Math.round(paid / tot * 100) : 0) + '%';
-    set('committedPaid', money(paid) + ' paid');
-    set('committedCnt', ''); // v75.06: '· 0 of 9' beside '9 left' read as '0 of 99 left' - one count, on the right
+    // Preserve the canonical totals, but place them only in their relevant view.
+    sumEl.style.display = cmView === 'cyc' ? '' : 'none';
+    set('committedSumV', money(committed) + ' left', true);
     set('committedOf', (items.length - nPaid) + ' of ' + items.length + ' left' + (cyc && cyc.cd ? ' · ends ' + dayMonth(cyc.cd.end) : ''));
+    var context = byId('planContext');
+    if (context) { context.hidden = cmView === 'cyc'; context.className = 'cmtoolbarstat' + (cmView === 'all' ? ' sort' : ''); }
+    set('planContextV', cmView === 'sav' ? money(sd ? sd.total : 0) + ' set aside' : (planTab === 'done' ? 'Paid or closed plans' : 'Next due first'), true);
+    set('planContextHint', cmView === 'sav' ? 'Across pots and one-offs' : '');
     var w = byId('committedSumSub');
     if (w) {
-      if (freeN < -0.004) { w.style.display = ''; w.innerHTML = 'That’s <b>' + money(-freeN) + '</b> more than your free cash right now.'; }
-      else { w.style.display = 'none'; w.innerHTML = ''; }
+      if (freeN != null && freeN < -0.004 && (committed > 0.004 || paid > 0)) {
+        w.style.display = cmView === 'cyc' ? '' : 'none';
+        w.innerHTML = '<b>' + money(-freeN) + '</b> more than your free cash.';
+      } else { w.style.display = 'none'; w.innerHTML = ''; }
     }
   }
   function renderPlans() {
     var el = byId('plans'); if (!el) return;
     var all = state.plans.slice();
-    var cyc = cmCycleItems();
-    renderCommittedTop(cyc);
+    var cyc = cmCycleItems(), sd = savingData();
+    renderCommittedTop(cyc, sd);
     if (!all.length) {
       el.innerHTML = '<div class="cmcard"><p class="note" style="margin:6px 0">No plans yet — add one to see what\'s coming and whether you can afford it.</p><button type="button" class="cmnew wide" data-cmnew>＋ New plan</button></div>'; // v74.88
       el.querySelectorAll('[data-cmnew]').forEach(function (b) { b.onclick = function () { var pb = byId('planAddBtn'); if (pb) pb.click(); }; });
@@ -10729,9 +10731,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       var exp = list.filter(function (p) { return planKind(p) === 'expense'; });
       var goal = list.filter(function (p) { return planKind(p) === 'goal'; });
       var h = sectionHTML(exp, 'expense');
-      exp.forEach(function (p) { h += planHTML(p, {}); });
+      if (exp.length) { h += '<div class="cmcard cmallgroup">'; exp.forEach(function (p) { h += planHTML(p, {}); }); h += '</div>'; }
       h += sectionHTML(goal, 'goal');
-      goal.forEach(function (p) { h += planHTML(p, {}); });
+      if (goal.length) { h += '<div class="cmcard cmallgroup">'; goal.forEach(function (p) { h += planHTML(p, {}); }); h += '</div>'; }
       return h;
     }
     var html = '';
@@ -10741,48 +10743,50 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // ---- THIS CYCLE ----
     html += '<div class="cmview' + cmOff('cyc') + '" data-cmview="cyc">';
     if (cyc && cyc.items.length) {
-      var CAP = 6, shownI = cmCycleAll ? cyc.items : cyc.items.slice(0, CAP);
-      html += '<div class="cmsec"><span class="l">By due date</span><span class="r">' + cyc.items.length + ' due</span></div><div class="cmcard">'; // v74.89: the switch names the view
-      shownI.forEach(function (x) {
-        var done = x.paid >= x.am - 0.005;
-        var w = cmWhen(x.d, today);
-        var st = done ? 'paid' : (x.paid > 0.004 ? money(x.paid).replace('PHP ', '₱') + ' of ' + money(x.am).replace('PHP ', '₱') : w.t);
-        var left = '';
-        if (x.p.repeat && x.p.count) left = ' · ' + planLeftCount(x.p) + ' of ' + x.p.count + ' left'; // v75.06: skipped dates are not 'left'; v75.07: the plan's whole count (same as All plans — counting from this date hid an older unpaid one)
-        html += cmRow({ cls: 'cmcyc' + (done ? ' done' : ''), attr: ' data-cmplan="' + esc(x.p.id) + '"',
-          tile: done ? 't-g' : 't-a', tileTxt: done ? '✓' : cmInitial(x.nm), name: esc(x.nm || 'Plan'), rec: !!x.p.repeat,
-          sub: dayMonth(x.d) + ' · ' + (x.p.repeat ? (left ? left.slice(3) : ({ daily: 'daily', weekly: 'weekly', annual: 'yearly' }[x.p.repeat] || 'monthly')) : 'one-off'),
-          amt: cmAmt(x.am), st: st, stCls: done ? 'ok' : (x.paid > 0.004 ? 'soon' : w.c) });
-      });
-      if (cyc.items.length > CAP) html += '<button type="button" class="cmmore" data-cmmore="1">' + (cmCycleAll ? 'Show less' : '+' + (cyc.items.length - CAP) + ' more this cycle') + '</button>';
-      html += '</div>';
+      var CAP = 6, upcoming = cyc.items.filter(function (x) { return x.paid < x.am - 0.005; }),
+        settled = cyc.items.filter(function (x) { return x.paid >= x.am - 0.005; });
+      function cycleRows(list, showAll, group, right, toggle) {
+        if (!list.length) return '';
+        var h = '<div class="cmsec"><span class="l">' + group + '</span><span class="r">' + right + '</span></div><div class="cmcard">';
+        (showAll ? list : list.slice(0, CAP)).forEach(function (x) {
+          var done = x.paid >= x.am - 0.005;
+          var w = cmWhen(x.d, today);
+          var st = done ? 'paid' : (x.paid > 0.004 ? money(x.paid).replace('PHP ', '₱') + ' of ' + money(x.am).replace('PHP ', '₱') : w.t);
+          var left = '';
+          if (x.p.repeat && x.p.count) left = ' · ' + planLeftCount(x.p) + ' of ' + x.p.count + ' left';
+          h += cmRow({ cls: 'cmcyc' + (done ? ' done' : ''), attr: ' data-cmplan="' + esc(x.p.id) + '"',
+            tile: done ? 't-g' : 't-a', tileTxt: done ? '✓' : cmInitial(x.nm), name: esc(x.nm || 'Plan'), rec: !!x.p.repeat,
+            sub: dayMonth(x.d) + ' · ' + (x.p.repeat ? (left ? left.slice(3) : ({daily:'daily',weekly:'weekly',annual:'yearly'}[x.p.repeat] || 'monthly')) : 'one-off'),
+            amt: cmAmt(x.am), st: st, stCls: done ? 'ok' : (x.paid > 0.004 ? 'soon' : w.c) });
+        });
+        if (list.length > CAP) h += '<button type="button" class="cmmore" ' + toggle + '="1">' + (showAll ? 'Show less' : '+' + (list.length - CAP) + ' more') + '</button>';
+        return h + '</div>';
+      }
+      html += cycleRows(upcoming, cmCycleAll, upcoming.some(function (x) { return x.d < today; }) ? 'Unpaid' : 'Upcoming', 'By due date', 'data-cmmore');
+      html += cycleRows(settled, cmPaidAll, 'Paid', '<b class="ok">' + money(r2(settled.reduce(function (sum,x) { return sum + x.am; },0))) + '</b>', 'data-cmpaidmore');
     } else html += '<div class="cmcard cmempty"><p class="note">Nothing due this cycle.</p></div>';
     html += '</div>';
     // ---- SAVING FOR ----
-    var sd = savingData();
     var sv = sd.items.filter(function (it) { return it.type === 'pot' || (!it.bought && !it.skip); });
     html += '<div class="cmview' + cmOff('sav') + '" data-cmview="sav">';
     if (!sv.length) html += '<div class="cmcard cmempty"><p class="note">Nothing set aside. Add a plan and pick <b>Saving for</b> to hold money back for it.</p></div>';
     if (sv.length) {
-      html += '<div class="cmsec"><span class="l">Held back from free cash</span><span class="r">set aside <b>' + money(sd.total) + '</b></span></div>';
       var pots = sv.filter(function (it) { return it.type === 'pot'; });
       var ones = sv.filter(function (it) { return it.type === 'one'; });
       if (pots.length) {
-        html += '<div class="cmcard cmpotgrid">';
+        html += '<div class="cmsec"><span class="l">Pots</span><span class="r">' + pots.length + ' pots</span></div><div class="cmcard cmpotgrid">';
         pots.forEach(function (it) { html += cmPotTile(it); });
         html += '</div>';
       }
       if (ones.length) {
-        if (pots.length) html += '<div class="cmsec"><span class="l">One-offs</span></div>';
-        html += '<div class="cmcard">';
+        html += '<div class="cmsec"><span class="l">One-offs</span><span class="r">' + ones.length + ' goals</span></div>';
         ones.forEach(function (it) {
           var p = it.p;
-          html += '<div class="cmpot">' + cmRow({ cls: 'cmsv', attr: ' data-cmplan="' + esc(p.id) + '"', tile: 't-b', tileTxt: cmInitial(p.name), name: esc(p.name || 'Saving for'),
+          html += '<div class="cmcard cmsingle"><div class="cmpot">' + cmRow({ cls: 'cmsv', attr: ' data-cmplan="' + esc(p.id) + '"', tile: 't-b', tileTxt: cmInitial(p.name), name: esc(p.name || 'Saving for'),
             sub: 'one-off · ' + (it.started ? 'set aside from this cycle' : 'starts ' + it.when.label), amt: cmAmt(it.amount), goal: true,
             st: it.started ? 'set aside' : 'not yet', stCls: it.started ? 'info' : 'mut' }) +
-            '<div class="cmask plain"><span class="q">Paid for it?</span><button type="button" class="cmbtn o" data-cmlock="' + esc(p.id) + '">Mark paid</button></div></div>'; // v74.70: preserve one-off Mark paid
+            '<div class="cmask plain"><span class="q">Paid for it?</span><button type="button" class="cmbtn o" data-cmlock="' + esc(p.id) + '">Mark paid</button></div></div></div>'; // v74.70: preserve one-off Mark paid
         });
-        html += '</div>';
       }
     }
     html += '</div>';
@@ -10814,7 +10818,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       '<div class="pltab' + (planTab === 'done' ? ' on' : '') + '" data-pltab="done">Done<span class="plcnt">' + doneList.length + '</span></div>' +
       '</div>';
     if (planTab === 'done') {
-      doneList.forEach(function (p) { html += planHTML(p, {}); });
+      if (doneList.length) { html += '<div class="cmcard cmallgroup">'; doneList.forEach(function (p) { html += planHTML(p, {}); }); html += '</div>'; }
       if (!doneList.length) html += '<p class="note" style="margin:8px 2px">Nothing done yet — paid one-offs and finished plans land here.</p>';
     } else {
       var paneL = planTab === 'one' ? oneLive : recLive;
@@ -10829,6 +10833,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var q1 = function (sel, fn) { var ns = el.querySelectorAll(sel); for (var i = 0; i < ns.length; i++) ns[i].onclick = fn; };
     q1('[data-pltab]', function () { planTab = this.getAttribute('data-pltab'); renderPlans(); });
     q1('[data-cmmore]', function () { cmCycleAll = !cmCycleAll; renderPlans(); });
+    q1('[data-cmpaidmore]', function () { cmPaidAll = !cmPaidAll; renderPlans(); });
     q1('[data-cmplan]', function () { openPlanDetail(this.getAttribute('data-cmplan')); });
     q1('[data-grp]', function () { openPlanDetail(this.getAttribute('data-grp')); });
     q1('[data-cmlock]', function (e) { if (e && e.stopPropagation) e.stopPropagation(); goalLock(this.getAttribute('data-cmlock')); });
@@ -16107,12 +16112,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.27, live: new Date(2026, 11, 26, 18, 47) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.28, live: new Date(2026, 11, 26, 19, 14) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.28': ['Plans now starts with its three views and a compact Add plan toolbar instead of the large summary card. Upcoming and paid dues are grouped, savings pots have an open grid, and All plans has simpler filters and grouped rows. Existing plan math, records and actions are unchanged.'],
     '76.27': ['Ledger now calls its list Transactions, since it includes expenses, income, transfers and adjustments. The Ledger tab, filters and records are unchanged.'],
     '76.26': ['The tour keeps its coach marks clear of the iPhone notch, header and home indicator. It highlights just the Free Cash amount, cycle arrows and individual navigation controls; short explanations, step count and skip keep the walkthrough easy to follow.'],
     '76.25': ['Coach Fin lists outstanding plans using the same payment and occurrence rules as Committed. Paid or skipped plans are not marked overdue, partial payments show the remainder, and saving goals are distinct from unpaid bills. No past records are changed.'],

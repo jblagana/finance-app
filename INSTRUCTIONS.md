@@ -1,3 +1,13 @@
+## 2026-12-26 - Plans compact layout A
+
+> Remove forst card in plans tab and redesign the rest mockup first
+> Is there a neater version
+> Ship a
+
+Interpretation: Ship original Option A, not flatter Option B. Remove large global summary card and progress bar; place existing filled view switch first, compact contextual totals and smaller Add plan beside each other. This cycle groups unpaid/partial and fully paid occurrences by due date, shows a shortfall warning only when appropriate, retains all rows/More and details. Saving for keeps piggy bank tiles and signed values, drops the outer frame and spans an odd final pot; one-offs retain Mark paid. All plans uses compact secondary filters and grouped sections. Preserve all underlying math, ledger records, navigation, and actions.
+
+Status: v76.28. Focused regression, full release gates and browser verification at 320, 414 and 768 px passed. All three views, paid and partial dues, Add plan, detail sheets, pot grid, one-off actions and subfilters remain usable. No financial records or math changed.
+
 ## 2026-12-26 - Ledger Transactions heading
 
 > Ship that transactions rename in ledger
