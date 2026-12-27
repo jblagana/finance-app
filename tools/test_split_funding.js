@@ -1,0 +1,25 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+const ctx=vm.createContext({r2:n=>Math.round(n*100)/100,Number,Math,isFinite,state:{txns:[]},validSalaryCycle:()=>false});
+function load(name,end){let a=app.indexOf('  function '+name+'('),b=app.indexOf(end,a);assert(a>=0&&b>a,name+' exists');vm.runInContext(app.slice(a,b),ctx)}
+load('splitFundingParts','  function splitLogicalRows(');
+load('splitLogicalRows','  function splitMateOf(');
+load('splitMateOf','  function splitPairOf(');
+load('splitPairOf','  function persistSplitRows(');
+load('sanitizeTxnRows','  // v74.05: a malformed owed ENTRY');
+ctx.TXN_KINDS={cash_out:1,cash_in:1,card_charge:1,card_payment:1};
+const f=(n,s,a)=>ctx.splitFundingParts(n,'CASH::Cash',s,a);
+let p=f(1000,'CARD::Maya CC',300);
+assert.equal(p.main.amount,700);assert.equal(p.other.amount,300);assert.equal(p.main.kind,'cash_out');assert.equal(p.other.kind,'card_charge');
+p=f(1.01,'CASH::GCash',0.33);assert.equal(p.main.amount,0.68);assert.equal(p.other.amount,0.33);
+for(const x of [f(1000,'CASH::Cash',300),f(1000,'CASH::GCash',0),f(1000,'CASH::GCash',1000),f(1000,'CASH::GCash',1001),f(1000,'CASH::GCash',NaN),f(1000,'',1)]) assert.equal(x,null);
+const raw=[{id:'a',date:'2026-12-27',kind:'cash_out',account:'Cash',amount:700,splitGroup:'sp1',splitRole:'main'},{id:'b',date:'2026-12-27',kind:'card_charge',account:'Maya CC',amount:300,splitGroup:'sp1',splitRole:'other'}];
+const rows=ctx.sanitizeTxnRows(raw);assert.equal(rows[0].splitGroup,'sp1');assert.equal(rows[1].splitRole,'other');ctx.state.txns=rows;
+assert.equal(ctx.splitMateOf(rows[0]).id,'b');assert.equal(ctx.splitPairOf(rows[1]).main.id,'a');
+assert.equal(ctx.splitLogicalRows(rows).length,1);assert.equal(ctx.splitLogicalRows(rows)[0].amount,1000);
+assert.equal(ctx.splitLogicalRows([rows[0]]).length,1);
+assert.equal(ctx.splitLogicalRows([rows[0],{...rows[1],date:'2026-12-28'}]).length,2);
+ctx.state.txns=[rows[0]];assert.equal(ctx.splitMateOf(rows[0]),null);assert.equal(ctx.splitPairOf(rows[0]),null);
+assert.match(html,/id="splitFundingPrompt"/);assert.match(html,/id="splitFundingOverlay"/);assert.match(html,/id="splitFundingApply"/);
+console.log('Split funding validation, exact cents, mixed cash/card, group membership, and import round trip passed');
