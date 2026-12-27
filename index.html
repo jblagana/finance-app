@@ -1008,9 +1008,6 @@ button.gear:active{border-color:var(--accLine);color:var(--acc)}
 /* ---- Home: the hero ---- */
 .hero{border-radius:20px;padding:20px 20px 16px}
 .hero-k{font-size:13px;text-transform:none;letter-spacing:0;font-weight:500;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.hero-pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--card2);color:var(--mut);white-space:nowrap}
-.hero-pill:empty{display:none}
-.hero-pill.ok{background:var(--accSoft);color:var(--acc)}.hero-pill.warn{background:var(--warnSoft);color:var(--warn)}.hero-pill.bad{background:var(--badSoft);color:var(--bad)}
 .hero-v{font-size:42px;line-height:1.05;font-weight:600;letter-spacing:-.03em;margin-top:8px}
 .hero-sub{font-size:13px;margin-top:8px}
 .hero-sp{margin-top:6px;font-size:12px;line-height:1.45;color:var(--mut);background:var(--warnSoft);border-radius:9px;padding:6px 9px} /* v74.78: Salary pending / late */
@@ -2265,7 +2262,7 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
 
     <section id="hero" class="card hero" style="display:none">
       <div id="heroTourSummary">
-        <div class="hero-k"><span>Free Cash · after bills &amp; plans</span><span class="hero-pill" id="heroPill"></span></div>
+        <div class="hero-k"><span>Free Cash · after bills &amp; plans</span></div>
         <div class="hero-v" id="heroFree">—</div>
       </div>
       <div class="hero-sub" id="heroSub"></div>

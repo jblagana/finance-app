@@ -9106,16 +9106,6 @@
       countUp(hv, heroVal == null ? free : heroVal, free, function (v) { return money(v); });
     }
     heroVal = free;
-    // v74.24 look upgrade: the status pill next to the hero label — Negative
-    // (below zero) / Tight (the coming prepay is bigger than what's left) /
-    // On track
-    var hp = byId('heroPill');
-    if (hp) {
-      var overC = (s.cards || []).filter(function (c) { return (Number(c.limit) || 0) > 0 && (Number(c.balance) || 0) > (Number(c.limit) || 0) + 0.004; }); // v74.55 (stress test #11)
-      var spH = d && d.salaryPending; // v74.78: Salary pending / late wins the pill (it explains the number)
-      var pk = (spH && spH.active) ? ['warn', 'Salary pending'] : (spH && spH.late) ? ['bad', 'Salary late'] : free < 0 ? ['bad', 'Negative'] : (overC.length ? ['bad', overC.length === 1 ? overC[0].name + ' over limit' : 'Cards over limit'] : (d && d.prepayAmt > 0 && d.prepayAmt > free ? ['warn', 'Tight'] : ['ok', 'On track']));
-      hp.className = 'hero-pill ' + pk[0]; hp.textContent = pk[1];
-    }
     // v74.93 (boss: 'remove the subline entirely as they are repeated in
     // the rows'): the Liquid · Cards owed · Prepay line is gone — the cycle
     // rows carry those numbers (the coach card carries the prepay). In its
@@ -16112,12 +16102,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.28, live: new Date(2026, 11, 26, 19, 14) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.29, live: new Date(2026, 11, 27, 13, 2) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.29': ['Removed the decorative status chip from the top-right of the Home hero. Free Cash, salary notes, actual upcoming dues, card warnings and all calculations are unchanged.'],
     '76.28': ['Plans now starts with its three views and a compact Add plan toolbar instead of the large summary card. Upcoming and paid dues are grouped, savings pots have an open grid, and All plans has simpler filters and grouped rows. Existing plan math, records and actions are unchanged.'],
     '76.27': ['Ledger now calls its list Transactions, since it includes expenses, income, transfers and adjustments. The Ledger tab, filters and records are unchanged.'],
     '76.26': ['The tour keeps its coach marks clear of the iPhone notch, header and home indicator. It highlights just the Free Cash amount, cycle arrows and individual navigation controls; short explanations, step count and skip keep the walkthrough easy to follow.'],
