@@ -1972,13 +1972,13 @@ def main():
           and "if (xt - lastT >= 44" in js  # v75.12
           and "var ticks = [{ x: x0," in js  # v75.12
           and "'74.23': [" in js)
-    check("v74.24 (boss: 'merge the wip to main and ship'): the look upgrade ships — the CSS layer (tokens + light theme), self-hosted fonts in the sw shell, the header (kicker/title via renderHead + the Coach Fin button + LED mirror), the floating icon nav, the hero pill, the Committed paid bar (cyclePlanPaid), the Ledger daily bars (renderDailyBars), the Add-sheet chips + keypad (renderAddChips / wireAddKeypad), the coach as a bottom sheet (#coachFab hidden by CSS, its drag code untouched)",
+    check("v74.24 (boss: 'merge the wip to main and ship'): the look upgrade ships — the CSS layer (tokens + light theme), self-hosted fonts in the sw shell, the header (kicker/title via renderHead + the Coach Fin button + LED mirror), the floating icon nav, the Free Cash hero (decorative pill removed in v76.29), the Committed paid bar (cyclePlanPaid), the Ledger daily bars (renderDailyBars), the Add-sheet chips + keypad (renderAddChips / wireAddKeypad), the coach as a bottom sheet (#coachFab hidden by CSS, its drag code untouched)",
           "v74.24 look upgrade (boss: merge the wip to main and ship)" in html
           and ":root[data-theme=light]{" in html
           and "./fonts/Inter-latin.woff2" in sw and "./fonts/SpaceGrotesk-latin.woff2" in sw
           and 'id="hdCoach"' in html and 'id="hdKicker"' in html and 'id="hdTitle"' in html and "function renderHead()" in js
           and "byId('hdLed')" in aijs
-          and 'id="heroPill"' in html
+          and 'id="heroTourSummary"' in html and 'id="heroFree"' in html and 'id="heroPill"' not in html
           and 'id="planToolbar"' in html and "function cyclePlanPaid()" in js
           and 'id="dailyBox"' in html and "function renderDailyBars(" in js
           and 'id="addKeypad"' in html and "function renderAddChips()" in js and "function wireAddKeypad()" in js
@@ -2189,9 +2189,9 @@ def main():
           and ".cbrow.cbcards,.cbrow.cbplans{min-height:40px;align-items:center}" in html
           and ".mini{min-width:40px;min-height:40px}" in html
           and "'74.56': [" in js)
-    check("v74.55 (stress test #10 #11): an over-limit card is flagged (hero pill, the Cards owed sub-row, the All numbers row) and a charge past the limit asks first; an overpaid card shows a credit (never a negative owed) and a payment past what it owes asks first",
-          "var overC = (s.cards || []).filter(function (c) {" in js
-          and "overC[0].name + ' over limit'" in js
+    check("v74.55 (stress test #10 #11): an over-limit card is flagged (the Cards owed sub-row and the All numbers row; decorative hero pill retired in v76.29) and a charge past the limit asks first; an overpaid card shows a credit (never a negative owed) and a payment past what it owes asks first",
+          "if (lim > 0 && amt > lim + 0.004) sub =" in js
+          and "(cOver ? ' <b class=\"nv-over\">over limit</b>'" in js
           and "<b class=\"nv-over\">over limit</b>" in js
           and "<small>credit</small></span></button>'" in js
           and "over its ' + money(lim55) + ' limit. Log it anyway?" in js
@@ -2861,7 +2861,7 @@ def main():
           and "!b.hasAttribute('data-ow-half')" in js and ".oent-half[hidden]{display:none}" in html  # v75.83: the pot buttons joined that list
           and "'75.76': [" in js and "PART 111: v75.76" in smoke)
     check("v75.58 (boss: 'Put it back'): the hero label is Free Cash · after bills & plans again, in the page and the tour sample",
-          "<span>Free Cash · after bills &amp; plans</span><span class=\"hero-pill\"" in html
+          "<span>Free Cash · after bills &amp; plans</span>" in html
           and "<small>Free Cash · after bills &amp; plans</small>" in js and "'75.58': [" in js)
     check("v75.57 (boss: 'just free cash, no after bills...'): the hero label is only Free Cash (no 'after bills & plans'), in the page and the tour sample",
           "'75.57': [" in js)  # v75.58 put the tail back (boss: 'Put it back')

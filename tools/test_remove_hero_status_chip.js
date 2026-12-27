@@ -1,0 +1,41 @@
+'use strict';
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
+assert.doesNotMatch(html, /id="heroPill"/, 'Home must not contain the decorative hero status chip');
+assert.match(html, /id="heroDues"/, 'Keep the actionable upcoming dues alert');
+assert.match(html, /id="heroTourSummary"/, 'Keep the tour anchor');
+const start = source.indexOf('  function renderHero()'), end = source.indexOf('  // v73.69', start);
+assert(start >= 0 && end > start);
+const heroSource = source.slice(start, end);
+assert.doesNotMatch(heroSource, /heroPill|hero-pill/, 'No status chip rendering in any state');
+const nodes = {};
+const byId = k => nodes[k] ??= { style: {}, innerHTML: '', textContent: '', className: '', querySelector: () => null };
+let d = {freeNet: 500, freeNetRaw: -250, prepayAmt: 0}, snapshot = { cash: { free: 100 }, cards: [] };
+let noticeCount = 0, cycleCount = 0, sparkCount = 0;
+const cx = vm.createContext({byId, heroVal: null, refreshNotice: () => noticeCount++,
+  effectiveSnap: () => snapshot, insightsData: () => d,
+  countUp: (el, a, b, formatter) => { el.textContent = formatter(b); }, money: n => 'PHP ' + n.toFixed(2),
+  dayMonth: v => v, renderCycleBlock: () => cycleCount++, renderSpark: () => sparkCount++});
+vm.runInContext(heroSource, cx);
+cx.renderHero();
+assert.equal(nodes.heroFree.textContent, 'PHP 500.00');
+assert.equal(nodes.heroFree.className, 'hero-v');
+d = {...d, freeNet: -250};
+cx.renderHero();
+assert.equal(nodes.heroFree.textContent, 'PHP -250.00');
+assert.equal(nodes.heroFree.className, 'hero-v bad', 'Negative balance remains visibly red');
+d = {...d, freeNet: 500, salaryPending: {active:true, expected:750, graceEnd:'2027-01-02', canExtend:true}};
+cx.renderHero();
+assert.match(nodes.heroSub.innerHTML, /Counting your <b>PHP 750.00<\/b> salary \(not in yet\)/);
+assert.match(nodes.heroSub.innerHTML, /without it <b>PHP -250.00<\/b>/);
+assert.match(nodes.heroSub.innerHTML, /data-spext/);
+assert.match(nodes.heroSub.innerHTML, /data-spend/);
+d = {...d,salaryPending: {late:true, daysLate:4, canExtend:true}};
+cx.renderHero();
+assert.match(nodes.heroSub.innerHTML, /Salary 4 days late/);
+assert.equal(noticeCount, 4);
+assert.equal(cycleCount, 4);
+assert.equal(sparkCount, 4);
+assert.equal(nodes.heroPill, undefined);
+console.log('Hero decorative status chip removed; negative value, salary warnings, due alert, notice and cycle/graph retained');
