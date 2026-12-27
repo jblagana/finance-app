@@ -173,6 +173,7 @@ $preflight = @(
   (Join-Path $repo "tools\test_tour_safe_area.js"),
   (Join-Path $repo "tools\test_plans_compact_a.js"),
   (Join-Path $repo "tools\test_remove_hero_status_chip.js"),
+  (Join-Path $repo "tools\test_split_funding.js"),
   (Join-Path $repo "tools\test_coach_suggestion_swipe.js"),
   (Join-Path $repo "tools\test_learned_category.js"),
   (Join-Path $repo "worker\worker.js"),
@@ -270,6 +271,10 @@ Gate "Plans compact A: node tools\test_plans_compact_a.js" {
 }
 Gate "Hero status chip removal: node tools\test_remove_hero_status_chip.js" {
   Set-Location $repo; node tools\test_remove_hero_status_chip.js
+}
+
+Gate "Split funding validation: node tools\test_split_funding.js" {
+  Set-Location $repo; node tools\test_split_funding.js
 }
 
 Write-Host ""

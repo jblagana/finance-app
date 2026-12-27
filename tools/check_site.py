@@ -818,7 +818,7 @@ def main():
           and "snackUndo" in js and "resetUndoState.rows.indexOf(x) < 0" in js
           and "function adjEmpty() {" in js
           and "if (!adjEmpty()) addAdj(txnAdj(t), -1);" in js
-          and "if (!adjEmpty()) { addAdj(txnAdj(t), 1); addAdj(txnAdj(o), -1); }" in js
+          and "if (opts && opts.splitDeferred ? opts.splitApplyAdj : !adjEmpty()) { addAdj(txnAdj(t), 1); addAdj(txnAdj(o), -1); }" in js
           and "e.k === 'a' || e.k === 'r') m.k = e.k;" in js
           and "adjEmpty: adjEmpty," in js and "resetAdj: resetAdj," in js
           and "'73.45': [" in js)
@@ -1470,7 +1470,7 @@ def main():
           and "for (var k = li + 1; k < log.length; k++) { if (log[k]) rebase(log[k], dFree, dCard, 1, dLiqE); }" in js  # v74.17 successor
           and "function monthOfTxn(tid)" in js
           and "var origRow = li >= 0 ? Object.assign({}, log[li]) : null;" in js
-          and "function removeTxnRow(tid, keepInStore)" in js
+          and "function removeTxnRow(tid, keepInStore, deferPersist)" in js
           and "return { t: t, removed: removed, txIdx: txIdx, logIdxs: logIdxs, persist: done, adjUsed: t ? rmAdj : null };" in js  # v74.51 successor: the share the removal took rides along for Undo
           and "state.txns.splice(ti, 0, r.t);" in js
           and "var r = removeTxnRow(tid, true); // keep the persistent row (see above)" in js)
@@ -1723,7 +1723,7 @@ def main():
           and 'id="mlFilterM"' in html
           and '__m:' in js
           and "var mv = (e.k === 'p' && !e.m) ? 'CC Payment' : (e.m || '');" in js
-          and "if (mv !== mlFilterM.slice(4) && !(mvT && mvT.account === mlFilterM.slice(4))) return false;" in js
+          and "if (mv !== mlFilterM.slice(4) && !(mvT && mvT.account === mlFilterM.slice(4)) && !(sf&&sf.other.account===mlFilterM.slice(4))) return false;" in js
           and "mlfM.onchange = function () { mlFilterM = mlfM.value; mlShownCount = ML_PAGE; renderMoneyLog(); };" in js  # v73.91: the page reset uses ML_PAGE
           and ".ml-fbar select+select" in html)
     check("v73.71 (the CC-card ≠ hero diagnosis — the boss's cards-owed 12,295.52 vs the CC card's 9,620.75): prepayBy is an INCREMENTAL accumulator (addAdj only writes it when the txn carries the `account` field), so card charges logged before the per-card field existed bumped the TOTAL adj.card but never the per-card split — the CC card rows (and chat) went stale under the authoritative hero total. Fix: migratePrepayBy rebuilds the split from the txns (the same txnAdj deltas) and reconciles it to adj.card (scaling the missing share in proportionally); it runs on boot (after migratePayoffModel) and on import (after the payoff migration), is idempotent (no write when the split already matches), and sanitizeAdj now keeps the per-card split through exports",
@@ -2376,8 +2376,8 @@ def main():
           'id="mlChips"' in html
           and ".ml-fbar select+select{display:none}" in html
           and ".ml-row.open .ml-more{display:block}" in html
-          and "body.innerHTML = mlGroupDays(limited, mlRowsH, shown, owIdx) +" in js  # v75.34: + owIdx (mine / total)
-          and "function mlGroupDays(rows, htmls, all, owIdx) {" in js
+          and "body.innerHTML = mlGroupDays(limited, mlRowsH, shown, owIdx, splitByMain, splitLogs) +" in js  # v75.34: + owIdx (mine / total)
+          and "function mlGroupDays(rows, htmls, all, owIdx, splitByMain, splitLogs) {" in js
           and "'<button type=\"button\" class=\"ml-main\" data-ml-tog=\"' + mk + '\"" in js
           and "mlOpenKey = mlOpenKey === k ? null : k;" in js
           and "class=\"mlchip' + (on ? ' on' : '')" in js
@@ -2756,7 +2756,7 @@ def main():
           and "function connOwnOf(" in js and "var own = details.dir === 'tpf' ? connOwnOf(details) : 0;" in js and "item.own = r2(m.own)" in js
           and "data.mine = r2(it.own); data.theirs = it.amt;" in js and "'75.70': [" in js and "PART 106: v75.70" in smoke)
     check("v75.71 (boss: 'for move transactions, keep it as one entry in the ledger instead of 2 entries'): mlMovePairs folds a move's two legs into one Ledger row (From -> To, no sign); delete names the move",
-          "function mlMovePairs(log)" in js and "mvHide[e.tid]) return false; // v75.71" in js
+          "function mlMovePairs(log)" in js and "(mvHide[e.tid]||splitHide[e.tid])) return false; // v75.71" in js
           and "Delete the move <b>" in js and ".ml-mv{" in html and "'75.71': [" in js and "PART 107: v75.71" in smoke)
     check("v75.72 (boss: 'remove the statement \"... moved from ... unchanged.\"' + 'the live numbers view arent updateing with move'): the move row has no moved-from line; Live numbers counts cashBy even when every overlay total nets to 0 (a move right after a reconcile)",
           "your liquid total is unchanged</span>" not in js and "function cashByAny()" in js and "(adjActive() || cashByAny())" in js
@@ -2923,8 +2923,8 @@ def main():
     check("v75.35 (boss picked option A): the day header = your spend (ml-dmine, ink) + 'of <total>' in grey (ml-dof) only when it differs; no mine:/total: labels",
           ".ml-day .ml-dmine{color:var(--ink)" in rd("index.html") and "'75.35': [" in js and "sumTxt = 'mine: '" not in js)
     check("v75.34 (boss: 'the top right maybe should have mine: and total:'): the ledger day header shows mine (no Owed legs) and total only when they differ",
-          "function mlGroupDays(rows, htmls, all, owIdx)" in js and "sumTxt = '<b class=\"ml-dmine\">'" in js and "sumTxt += ' <span class=\"ml-dof\">of ' + money(t) + '</span>';" in js  # v75.35: option A look
-          and "mlGroupDays(limited, mlRowsH, shown, owIdx)" in js and "'75.34': [" in js)
+          "function mlGroupDays(rows, htmls, all, owIdx, splitByMain, splitLogs)" in js and "sumTxt = '<b class=\"ml-dmine\">'" in js and "sumTxt += ' <span class=\"ml-dof\">of ' + money(t) + '</span>';" in js  # v75.35: option A look
+          and "mlGroupDays(limited, mlRowsH, shown, owIdx, splitByMain, splitLogs)" in js and "'75.34': [" in js)
     check("v75.33 (boss: 'entries in ledger that are not mine maybe grey out the amount'): an Owed leg row (ow && !ow.mine - not spend) gets ml-notmine (muted amount)",
           "(ow && !ow.mine ? ' ml-notmine' : '')" in js and ".ml-down.ml-notmine{color:var(--mut)" in rd("index.html") and "'75.33': [" in js)
     check("v75.32 (boss: 'why is panes ledger not populating' + 'the one who rejected should still see the entry'): logMoney writes rows with no numbers (e.nn) + a no-numbers backfill at load; a rejected inbox item stays marked (it.rej) and drops on their delete",

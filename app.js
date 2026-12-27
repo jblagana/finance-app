@@ -2948,6 +2948,129 @@
       syncTombAdd('t',row.id); emit(['txn','plan']); return true;
     },function(){ rollbackAdjustedPayment(p,snap); snack('Undo failed. The payment and plan were kept.'); return false; });
   }
+  // Split funding: two ordinary spending legs, one logical expense. Each
+  // leg retains its actual account and kind for the existing accounting engine.
+  function splitFundingParts(total, mainRaw, otherRaw, otherAmount) {
+    function part(raw, cents) {
+      var m = /^(CASH|CARD)::(.+)$/.exec(String(raw || ''));
+      if (!m || !m[2].trim()) return null;
+      return { account:m[2], kind:m[1]==='CARD'?'card_charge':'cash_out', amount:cents/100 };
+    }
+    var t=Number(total), o=Number(otherAmount);
+    if (!isFinite(t)||!isFinite(o)||t<=0||t>1e9||o<=0) return null;
+    var tc=Math.round(t*100), oc=Math.round(o*100);
+    if (oc<=0||oc>=tc) return null;
+    var main=part(mainRaw,tc-oc), other=part(otherRaw,oc);
+    if (!main||!other||main.account===other.account) return null;
+    return {main:main,other:other,total:tc/100};
+  }
+  // For merchant recurrence statistics, a split is one observed purchase.
+  // Account-level calculations intentionally continue to use the two legs.
+  function splitLogicalRows(txns) {
+    var groups={},hide={},merged={};
+    (txns||[]).forEach(function(t){if(t&&t.splitGroup)(groups[t.splitGroup]=groups[t.splitGroup]||[]).push(t);});
+    Object.keys(groups).forEach(function(k){
+      var pair=groups[k];if(pair.length!==2)return;
+      var main=pair.find(function(t){return t.splitRole==='main';}),other=pair.find(function(t){return t.splitRole==='other';});
+      if(!main||!other||!splitSameEvent(main,other))return;
+      merged[main.id]=Object.assign({},main,{amount:r2(Number(main.amount)+Number(other.amount))});hide[other.id]=true;
+    });
+    return (txns||[]).filter(function(t){return !hide[t.id];}).map(function(t){return merged[t.id]||t;});
+  }
+  function splitSameEvent(a,b) {
+    return a&&b&&a.date===b.date&&String(a.category||'')===String(b.category||'')&&String(a.note||'')===String(b.note||'')&&
+      String(a.planRef&&a.planRef.planId||'')===String(b.planRef&&b.planRef.planId||'')&&String(a.planRef&&a.planRef.date||'')===String(b.planRef&&b.planRef.date||'');
+  }
+  function splitMateOf(t) {
+    if (!t || !t.splitGroup || !/^(main|other)$/.test(t.splitRole)) return null;
+    var found=(state.txns||[]).filter(function(x){return x.splitGroup===t.splitGroup;});
+    if (found.length!==2) return null;
+    var m=found.find(function(x){return x.id!==t.id && x.splitRole!==t.splitRole && /^(main|other)$/.test(x.splitRole);});
+    if (!m || !splitSameEvent(t,m) || !/^(cash_out|card_charge)$/.test(t.kind) || !/^(cash_out|card_charge)$/.test(m.kind)) return null;
+    return m;
+  }
+  function splitPairOf(t) {
+    var m=splitMateOf(t); if(!m)return null;
+    return t.splitRole==='main'?{main:t,other:m}:{main:m,other:t};
+  }
+  function persistSplitRows(rows, deleting, plan) {
+    return openDB().then(function(db){return new Promise(function(resolve,reject){
+      var stores=[STORE_TX,STORE_META]; if(plan)stores.push(STORE_PLANS);
+      var tr=db.transaction(stores,'readwrite');
+      tr.oncomplete=resolve;
+      tr.onerror=tr.onabort=function(){reject(tr.error||new Error('Split payment could not be saved'));};
+      try {
+        var ts=tr.objectStore(STORE_TX), ms=tr.objectStore(STORE_META);
+        rows.forEach(function(t){if(deleting)ts.delete(t.id);else ts.put(touchRec(t));});
+        if(plan)tr.objectStore(STORE_PLANS).put(touchRec(plan));
+        ms.put({key:'adj',value:state.adj});ms.put({key:'adjSig',value:state.adjSig});
+        ms.put({key:'moneyLog',value:state.moneyLog});
+      } catch(err){try{tr.abort();}catch(e){}reject(err);}
+    });});
+  }
+  function splitSnap(plan) {
+    return {txns:cloneObj(state.txns),adj:cloneObj(state.adj),moneyLog:cloneObj(state.moneyLog),adjLoaded:state.adjLoaded,plan:plan?cloneObj(plan):null};
+  }
+  function splitRestoreSnap(snap,plan) {
+    state.txns=cloneObj(snap.txns);state.adj=cloneObj(snap.adj);state.moneyLog=cloneObj(snap.moneyLog);state.adjLoaded=snap.adjLoaded;paidIdx=null;
+    if (plan&&snap.plan){Object.keys(plan).forEach(function(k){delete plan[k];});Object.assign(plan,cloneObj(snap.plan));}
+  }
+  function splitStateKey(plan){return syncStable(splitSnap(plan));}
+  function splitUndo(before,postKey,rows,plan,wasAdd) {
+    if(splitStateKey(plan)!==postKey){snack('The book changed since saving. Edit or delete the split expense in Ledger instead.');return Promise.resolve(false);}
+    var after=splitSnap(plan);
+    splitRestoreSnap(before,plan);
+    var restore=wasAdd?rows:state.txns.filter(function(t){return rows.some(function(r){return r.id===t.id;});});
+    return persistSplitRows(restore,wasAdd,plan).then(function(){
+      if(wasAdd)rows.forEach(function(t){syncTombAdd('t',t.id);});
+      emit(plan?['txn','plan']:'txn');return true;
+    },function(){splitRestoreSnap(after,plan);snack('Undo failed. The split was kept.');return false;});
+  }
+  function addSplitExpense(data, parts, opts) {
+    if(!parts||parts.total!==r2(Number(data.amount)))return Promise.reject(new Error('Check the funding amounts.'));
+    var scope=opts&&opts.planAdjustment, plan=null,change=null;
+    if(scope&&scope!=='partial'){
+      var preview=planPaymentPreview(data.planRef,parts.total);
+      change=planPaymentOverride(preview,scope);
+      if(!change)return Promise.reject(new Error('The planned payment changed. Review it again.'));
+      plan=preview.plan;
+      data=Object.assign({},data,{planRef:Object.assign({},data.planRef,{amount:preview.total})});
+    }
+    var before=splitSnap(plan),gid='sp'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    if(plan)plan.overrides=change.plan.overrides;
+    var rows=['main','other'].map(function(role){
+      var q=parts[role], t={id:gid+'-'+role,date:data.date,kind:q.kind,account:q.account,amount:q.amount,category:data.category,note:data.note,created:new Date().toISOString(),splitGroup:gid,splitRole:role};
+      if(data.planRef)t.planRef=cloneObj(data.planRef);
+      if(txnAlreadyAbsorbed(t))t.recordOnly=true;
+      state.txns.push(t);addAdj(txnAdj(t),1);logMoney('add',t,true);return t;
+    });
+    state.adjLoaded=true;paidIdx=null;
+    return persistSplitRows(rows,false,plan).then(function(){
+      var key=splitStateKey(plan);
+      emit(plan?['txn','plan']:'txn');
+      snack('Added '+money(parts.total)+' · split funding'+(rows.some(function(t){return t.recordOnly;})?' · includes recorded-only share':''),function(){splitUndo(before,key,rows,plan,true);},'add');
+      return rows.map(function(t){return t.id;});
+    },function(err){splitRestoreSnap(before,plan);throw err;});
+  }
+  function editSplitExpense(pair,data,parts) {
+    if(!pair||!parts||parts.total!==r2(Number(data.amount)))return Promise.reject(new Error('Check the funding amounts.'));
+    // Do not silently shift a reconciled/record-only share to a new account.
+    // Existing absorbed balances stay anchored; the user can delete/re-log if necessary.
+    if([pair.main,pair.other].some(function(t){return t.recordOnly|| (Date.parse(t.created)||0)<lastRebaseAt() || absorbedFor(t,t.account);}))
+      return Promise.reject(new Error('This split predates a reconciliation. Delete and re-log only if you intend to change those balances.'));
+    var before=splitSnap(null), applyAdj=!adjEmpty();
+    var prior=[pair.main,pair.other];
+    return saveTxnEdit(pair.main.id,Object.assign({},data,parts.main),{quiet:true,splitDeferred:true,splitApplyAdj:applyAdj}).then(function(){
+      return saveTxnEdit(pair.other.id,Object.assign({},data,parts.other),{quiet:true,splitDeferred:true,splitApplyAdj:applyAdj});
+    }).then(function(){
+      var rows=state.txns.filter(function(t){return prior.some(function(p){return p.id===t.id;});});
+      return persistSplitRows(rows,false,null).then(function(){
+        var key=splitStateKey(null);emit('txn');
+        snack('Updated '+money(parts.total)+' · split funding',function(){splitUndo(before,key,rows,null,false);});
+        return rows.map(function(t){return t.id;});
+      });
+    }).catch(function(err){splitRestoreSnap(before,null);throw err;});
+  }
   function addTxn(data, opts) {
     var id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     var t = {
@@ -3071,6 +3194,8 @@
     });
   }
   function deleteTxn(id) {
+    var existing=(state.txns||[]).find(function(t){return t.id===id;});
+    var split=splitPairOf(existing);if(split)return deleteSplitFromLog(split);
     var t = null;
     for (var i = 0; i < state.txns.length; i++) if (state.txns[i].id === id) t = state.txns[i];
     if (!t) return Promise.resolve();
@@ -3098,6 +3223,8 @@
     var t = null;
     for (var i = 0; i < state.txns.length; i++) if (state.txns[i].id === tid) t = state.txns[i];
     var what = t ? money(t.amount) + ' · ' + esc(t.category || t.account || 'entry') : 'this entry';
+    var split=splitPairOf(t);
+    if(split){confirmAsk('Delete this split expense <b>'+money(r2(split.main.amount+split.other.amount))+'</b>? Both funding shares go back to their accounts. You can undo or restore it later.', 'Delete',function(){deleteTxnFromLog(split.main.id);});return;}
     var mate = t ? moveMateOf(t) : null; // v75.71: the one Ledger row of a move deletes both sides
     if (mate) {
       var fromA = t.kind === 'cash_out' ? t.account : mate.account, toA = t.kind === 'cash_out' ? mate.account : t.account;
@@ -3115,7 +3242,7 @@
   // keepInStore: for Undo — leave the persistent row in place (the edited row,
   // at its position); restoreTxnRow's put then REPLACES it by id instead of
   // delete+re-add filing the original at the end of the store.
-  function removeTxnRow(tid, keepInStore) {
+  function removeTxnRow(tid, keepInStore, deferPersist) {
     var t = null, txIdx = -1;
     for (var i = 0; i < state.txns.length; i++) if (state.txns[i].id === tid) { t = state.txns[i]; txIdx = i; }
     var log = state.moneyLog || [];
@@ -3128,16 +3255,16 @@
       if (!adjEmpty()) addAdj(rmAdj, -1); // v73.45: no-op on an empty overlay (no phantom)
       // v73.3: the deletion syncs (Undo clears the tombstone). keepInStore =
       // the EDIT path (the row is re-logged under the same id) — not a delete.
-      if (!keepInStore) syncTombAdd('t', tid);
+      if (!keepInStore&&!deferPersist) syncTombAdd('t', tid);
     }
     state.moneyLog = log.filter(function (e) { return !(e && e.tid === tid); });
-    idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {});
+    if(!deferPersist)idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {});
     var done = t
-      ? (keepInStore ? Promise.resolve() : Promise.all([idbDel(STORE_TX, tid), saveAdj()]))
+      ? ((keepInStore||deferPersist) ? Promise.resolve() : Promise.all([idbDel(STORE_TX, tid), saveAdj()]))
       : Promise.resolve();
     return { t: t, removed: removed, txIdx: txIdx, logIdxs: logIdxs, persist: done, adjUsed: t ? rmAdj : null };
   }
-  function restoreTxnRow(r) {
+  function restoreTxnRow(r, deferPersist) {
     var writes = [];
     if (r.t) {
       // an edited version (same id) may be there now — it goes, the original comes back
@@ -3146,8 +3273,7 @@
       var ti = (typeof r.txIdx === 'number' && r.txIdx >= 0) ? Math.min(r.txIdx, state.txns.length) : state.txns.length;
       state.txns.splice(ti, 0, r.t);
       addAdj(r.adjUsed || txnAdj(r.t), 1); // v74.51: the same share the removal took
-      writes.push(idbPut(STORE_TX, touchRec(r.t)).catch(function () {}));
-      owedRelinkTxn(r.t.id); // v75.45
+      if(!deferPersist){writes.push(idbPut(STORE_TX, touchRec(r.t)).catch(function () {}));owedRelinkTxn(r.t.id);} // v75.45
     }
     if (r.removed.length) {
       state.moneyLog = (state.moneyLog || []).filter(function (e) { return !(e && r.t && e.tid === r.t.id); });
@@ -3158,10 +3284,10 @@
         state.moneyLog.splice(li, 0, e);
       });
       // v73.91: no cap — the store is INFINITE (the v73.89 durable clock made the math cap-independent); the pager pages the DOM
-      writes.push(idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {}));
+      if(!deferPersist)writes.push(idbPut(STORE_META, { key: 'moneyLog', value: state.moneyLog }).catch(function () {}));
     }
-    if (r.t) writes.push(saveAdj());
-    emit('txn');
+    if (r.t&&!deferPersist) writes.push(saveAdj());
+    if(!deferPersist)emit('txn');
     return Promise.all(writes);
   }
   function moveMateOf(t) {
@@ -3169,9 +3295,28 @@
     if (t && t.xfer) (state.txns || []).forEach(function (x) { if (x.xfer === t.xfer && x.id !== t.id) m = x; });
     return m;
   }
+  function deleteSplitFromLog(pair) {
+    var before=splitSnap(null),r=removeTxnRow(pair.main.id,false,true),rm=removeTxnRow(pair.other.id,false,true);
+    if(!r||!rm){splitRestoreSnap(before,null);return Promise.resolve(false);}
+    var rows=[r.t,rm.t],total=r2(r.t.amount+rm.t.amount);
+    return persistSplitRows(rows,true,null).then(function(){
+      rows.forEach(function(t){syncTombAdd('t',t.id);owedUnlinkTxn(t.id);});
+      function historyRow(x){var q={};Object.keys(x).forEach(function(k){if(k!=='persist')q[k]=x[k];});return q;}
+      var hr=historyRow(r);hr.mate=historyRow(rm);
+      var he=histAdd({k:'led',t:'Deleted '+pesoFull(total)+' · '+esc(r.t.category||r.t.account),s:(r.t.note?esc(r.t.note)+' · ':'')+mdShort(r.t.date),r:cloneObj(hr)});
+      histSave();emit('txn');var key=splitStateKey(null);
+      snack('Deleted '+money(total)+' · split funding',function(){
+        return splitUndo(before,key,rows,null,false).then(function(ok){
+          if(ok){rows.forEach(function(t){syncTombRemove('t',t.id);owedRelinkTxn(t.id);});if(he)histMarkUndone(he.id);}
+        });
+      });return true;
+    },function(){splitRestoreSnap(before,null);snack('Could not delete the split. Both shares were kept.');return false;});
+  }
   function deleteTxnFromLog(tid) {
+    var t0=(state.txns||[]).find(function(t){return t.id===tid;}),split0=splitPairOf(t0);
+    if(split0)return deleteSplitFromLog(split0);
     var mate0 = null;
-    (state.txns || []).forEach(function (x) { if (x.id === tid) mate0 = moveMateOf(x); });
+    (state.txns || []).forEach(function (x) { if (x.id === tid) mate0 = splitMateOf(x) || moveMateOf(x); });
     var r = removeTxnRow(tid);
     if (!r) return;
     owedUnlinkTxn(tid); // v75.45: an Owed entry's row: the entry stays, unlinked
@@ -3181,11 +3326,12 @@
     // v74.74: a deleted entry leaves no trace in the money log — History keeps it so it can be restored later
     var hr = {}; Object.keys(r).forEach(function (k) { if (k !== 'persist') hr[k] = r[k]; });
     if (rm) { hr.mate = {}; Object.keys(rm).forEach(function (k) { if (k !== 'persist') hr.mate[k] = rm[k]; }); }
-    var he = r.t ? histAdd({ k: 'led', t: 'Deleted ' + pesoFull(r.t.amount) + ' · ' + esc(r.t.category || r.t.account || 'entry'), s: (r.t.note ? esc(r.t.note) + ' · ' : '') + mdShort(r.t.date), r: cloneObj(hr) }) : null;
+    var totalDeleted=r.t&&rm&&r.t.splitGroup?r2(r.t.amount+rm.t.amount):r.t&&r.t.amount;
+    var he = r.t ? histAdd({ k: 'led', t: 'Deleted ' + pesoFull(totalDeleted) + ' · ' + esc(r.t.category || r.t.account || 'entry'), s: (r.t.note ? esc(r.t.note) + ' · ' : '') + mdShort(r.t.date), r: cloneObj(hr) }) : null;
     if (he) histSave();
     r.persist.then(function () {
       emit('txn');
-      snack('Deleted ' + (r.t ? money(r.t.amount) + ' · ' + esc(r.t.category || r.t.account) : 'entry'), function () {
+      snack('Deleted ' + (r.t ? money(totalDeleted) + ' · ' + esc(r.t.category || r.t.account) : 'entry'), function () {
         if (he) histMarkUndone(he.id); // v74.74
         syncTombRemove('t', tid); // the row is back — the tombstone goes
         if (rm) { syncTombRemove('t', rm.t.id); restoreTxnRow(rm); }
@@ -3300,6 +3446,7 @@
       if (o.salary || data.salary || validSalaryCycle(coverage)) t.salary = true;
       if (validSalaryCycle(coverage)) t.salaryCycle = coverage;
     }
+    if (o.splitGroup && o.splitRole) { t.splitGroup=o.splitGroup; t.splitRole=o.splitRole; }
     if (o.xfer && (t.kind === 'cash_in' || t.kind === 'cash_out')) t.xfer = o.xfer; // v75.43: an edit keeps it a move leg
     if (o.cycle === 'next' && t.kind === 'card_charge' && t.account === o.account) t.cycle = 'next'; // v74.79: an edit keeps 'moved to the next bill' (same card) // v74.79: an edit (a note fix) kept dropping the NEXT CYCLE tag; a move to another card starts fresh
     state.txns[oIdx] = t; // in place — position preserved
@@ -3308,7 +3455,7 @@
     // overlay (a reset already wiped it) the pair's +new leg would create a
     // phantom (the old effect is gone, so only the new one lands). Skip both
     // legs: nothing tracked → nothing to replace.
-    if (!adjEmpty()) { addAdj(txnAdj(t), 1); addAdj(txnAdj(o), -1); }
+    if (opts && opts.splitDeferred ? opts.splitApplyAdj : !adjEmpty()) { addAdj(txnAdj(t), 1); addAdj(txnAdj(o), -1); }
     var oldAmt = Number(o.amount) || 0, newAmt = Number(t.amount) || 0;
     // effect delta (new − old) across free / card / month-spent
     var dFree = freeEffect(t, newAmt) - freeEffect(o, oldAmt);
@@ -3360,8 +3507,9 @@
       }
       if (M_old !== M_new) delete e0.s; // month line no longer fits (see the note above)
       for (var k = li + 1; k < log.length; k++) { if (log[k]) rebase(log[k], dFree, dCard, 1, dLiqE); }
-      idbPut(STORE_META, { key: 'moneyLog', value: log }).catch(function () {});
+      if (!(opts && opts.splitDeferred)) idbPut(STORE_META, { key: 'moneyLog', value: log }).catch(function () {});
     }
+    if (opts && opts.splitDeferred) return Promise.resolve(tid);
     return Promise.all([idbPut(STORE_TX, touchRec(t)), saveAdj()]).then(function () {
       emit('txn');
       // v72.10: opts.quiet — the owed flow wraps the edit in its own
@@ -3402,8 +3550,11 @@
     var t = null;
     for (var i = 0; i < state.txns.length; i++) if (state.txns[i].id === tid) t = state.txns[i];
     if (!t) return;
+    resetSplitFunding();
+    var split=splitPairOf(t);if(split)t=split.main;
     resetAutoCategory();
     editingTxn = t;
+    if(split)splitDraft={raw:splitRawFor(split.other),amount:split.other.amount};
     seedCategories();
     var cs = byId('f_category');
     if (cs) {
@@ -3447,7 +3598,7 @@
       }
     }
     var amtEl = byId('f_amount');
-    if (amtEl) amtEl.value = String(t.amount);
+    if (amtEl) amtEl.value = String(split?r2(split.main.amount+split.other.amount):t.amount);
     // v73.53: a cashback payoff re-opens with its flag set (the row is
     // visible once the mode/account are restored below)
     var cbEl = byId('f_cashback');
@@ -3720,10 +3871,12 @@
   // v75.34 (boss: 'in ledger entries, the top right maybe should have mine: and total:?, if the total is mine
   // alone, keep mine:'): the day header splits YOUR spend from the day's total (a friend's share, a payback
   // you sent - the greyed rows - are in the total only)
-  function mlGroupDays(rows, htmls, all, owIdx) {
+  function mlGroupDays(rows, htmls, all, owIdx, splitByMain, splitLogs) {
     var tot = {}, mine = {}, mv = {};
     (state.txns || []).forEach(function (t) { if (t && t.xfer) mv[t.id] = 1; }); // v75.43: a move is not spending
-    (all || []).forEach(function (e) {
+    var tally=(all||[]).slice();
+    (all||[]).forEach(function(e){var sp=splitByMain&&splitByMain[e.tid];if(sp&&splitLogs[sp.other.id])tally.push(splitLogs[sp.other.id]);});
+    tally.forEach(function (e) {
       if (!e || e.ro || !(e.k === 'x' || e.k === 'c' || !e.k)) return;
       if (e.tid && mv[e.tid]) return;
       var k = mlDayKey(e.at), v = (e.a === 'add' ? 1 : -1) * (Number(e.n) || 0);
@@ -3790,9 +3943,14 @@
     var mvTo = mlMovePairs(log);
     var mvHide = {};
     Object.keys(mvTo).forEach(function (k) { mvHide[mvTo[k].id] = 1; });
+    var splitByMain={},splitHide={},splitLogs={};
+    log.forEach(function(e){if(e&&e.a==='add'&&e.tid)splitLogs[e.tid]=e;});
+    state.txns.forEach(function(t){if(t.splitRole!=='main')return;var pair=splitPairOf(t);
+      if(pair&&splitLogs[t.id]&&splitLogs[pair.other.id]){splitByMain[t.id]=pair;splitHide[pair.other.id]=true;}
+    });
     var shown = log.slice().reverse().filter(function (e) {
       if (e && e.tid && delT[e.tid] && !liveT[e.tid]) return false;
-      if (e && e.tid && e.a === 'add' && mvHide[e.tid]) return false; // v75.71
+      if (e && e.tid && e.a === 'add' && (mvHide[e.tid]||splitHide[e.tid])) return false; // v75.71
       if (mlFilterCat) {
         if (mlFilterCat === '__ccpay__') return e.k === 'p'; // v72.47: the CC Payment filter
         if (mlFilterCat === '__unsorted__') return e.k !== 'p' && (!e.c || e.c === 'Unsorted'); // v75.07
@@ -3806,7 +3964,8 @@
       if (mlFilterM) { // v73.70: the payment-method filter (ANDs with the category)
         var mv = (e.k === 'p' && !e.m) ? 'CC Payment' : (e.m || '');
         var mvT = e.tid && e.a === 'add' ? mvTo[e.tid] : null; // v75.71: a move matches its To account too
-        if (mv !== mlFilterM.slice(4) && !(mvT && mvT.account === mlFilterM.slice(4))) return false;
+        var sf = e.tid && e.a==='add' ? splitByMain[e.tid] : null;
+        if (mv !== mlFilterM.slice(4) && !(mvT && mvT.account === mlFilterM.slice(4)) && !(sf&&sf.other.account===mlFilterM.slice(4))) return false;
       }
       return true;
     });
@@ -3990,6 +4149,20 @@
           extra = e.ro ? '<span class="ml-f">recorded only — that balance already included it</span>'
             : ''; // v75.72 (boss: 'remove the statement "... moved from ... unchanged."')
         }
+        var spPair=add&&e.tid?splitByMain[e.tid]:null;
+        if(spPair){
+          var otherRow=splitLogs[spPair.other.id];
+          amtTxt='−'+money(r2(spPair.main.amount+spPair.other.amount));
+          methTxt=spPair.main.account+' + '+spPair.other.account;
+          subTxt=noteTxt?p.lab+' · '+methTxt:methTxt;
+          wTxt=' · '+esc(methTxt);
+          extra=[spPair.main,spPair.other].map(function(t){
+            var row=splitLogs[t.id], amt=money(t.amount);
+            return '<span class="ml-x">'+esc(t.account)+' · '+amt+(t.recordOnly?' · recorded only':'')+'</span>';
+          }).join('');
+          var otherCycle=txnCyclePill(spPair.other);
+          if(otherCycle)extra+='<span class="ml-f">'+esc(spPair.other.account)+' '+otherCycle+'</span>';
+        }
         var badge = ow ? '<span class="ml-badge" style="--bb:' + ow.av.bg + ';--bf:' + ow.av.fg + '">' + esc(ow.av.ch) + '</span>' : '';
         // v74.83 (boss: 'make the chip visible from the main entry view so its easy to see which ones have
         // toggles'): the bill chip sits on the ROW itself (under the amount), not inside the details — a sibling
@@ -4008,7 +4181,7 @@
           ((editBtn || delBtn || adjDel) ? '<div class="ml-acts">' + editBtn + delBtn + adjDel + '</div>' : '') +
           '</div></div>';
       });
-    body.innerHTML = mlGroupDays(limited, mlRowsH, shown, owIdx) +
+    body.innerHTML = mlGroupDays(limited, mlRowsH, shown, owIdx, splitByMain, splitLogs) +
       // v72.30 (user edit: 'see less beside see more'): the buttons share one
       // row — See less re-hides per tap down to the first page (hidden there);
       // v73.92: the first page is 10, the step is 10 (v73.91: 50/20)
@@ -4059,7 +4232,7 @@
     if (openSheetEl && openSheetEl.id === 'numSheet' && baseDirty) commitBaseForm();
     // v71: closing the Add sheet leaves edit mode (title/button back to add).
     if (openSheetEl && openSheetEl.id === 'addSheet') {
-      resetAutoCategory();
+      resetSplitFunding();resetAutoCategory();
       exitTxnEdit();
       salaryCoveragePick = '';
       planAdjustKey=''; planAdjustScope='partial';
@@ -4424,6 +4597,7 @@
       var t = e.r && e.r.t, mt = e.r && e.r.mate && e.r.mate.t;
       if (!t) return { ok: false, why: 'record only' };
       if ((state.txns || []).some(function (x) { return x.id === t.id || (mt && x.id === mt.id); })) return { ok: false, why: 'already present' };
+      if (t.splitGroup && !mt && !(state.txns||[]).some(function(x){return x.splitGroup===t.splitGroup&&x.id!==t.id;})) return {ok:false,why:'missing split share'};
       if (t.xfer && !mt && !(state.txns || []).some(function (x) { return x.xfer === t.xfer && x.id !== t.id; }))
         return { ok: false, why: 'missing move leg' };
       return { ok: true, why: '' };
@@ -4504,13 +4678,24 @@
     }
     if (e.k === 'led') {
       var r = cloneObj(e.r), idsL = oldIds(), rows = r.mate ? [r.mate, r] : [r];
+      if(r.t&&r.t.splitGroup&&r.mate){
+        var prior=splitSnap(null),restored=rows.map(function(leg){return leg.t;});
+        rows.forEach(function(leg){restoreTxnRow(leg,true);});paidIdx=null;
+        return persistSplitRows(restored,false,null).then(function(){
+          restored.forEach(function(t){syncTombRemove('t',t.id);owedRelinkTxn(t.id);});emit('txn');
+          histRestoreToast(e,'Restored '+pesoFull(r2(r.t.amount+r.mate.t.amount))+' · split funding',idsL,function(){
+            var after=splitSnap(null);splitRestoreSnap(prior,null);
+            return persistSplitRows(restored,true,null).then(function(){restored.forEach(function(t){syncTombAdd('t',t.id);owedUnlinkTxn(t.id);});},function(err){splitRestoreSnap(after,null);throw err;});
+          });
+        },function(){splitRestoreSnap(prior,null);snack('Could not restore the split. No shares were restored.');});
+      }
       var snapshot = { adj: cloneObj(state.adj), adjSig: state.adjSig, moneyLog: cloneObj(state.moneyLog || []) };
       var restoreSeq = Promise.resolve();
       rows.forEach(function (leg) {
         restoreSeq = restoreSeq.then(function () { syncTombRemove('t', leg.t.id); return restoreTxnRow(leg); });
       });
       return restoreSeq.then(function () {
-        histRestoreToast(e, 'Restored ' + pesoFull(r.t.amount) + ' · ' + esc(r.t.category || r.t.account || 'entry'), idsL, function () {
+        histRestoreToast(e, 'Restored ' + pesoFull(r.t.splitGroup&&r.mate?r2(r.t.amount+r.mate.t.amount):r.t.amount) + ' · ' + esc(r.t.category || r.t.account || 'entry'), idsL, function () {
           var tids = rows.map(function (leg) { return leg.t.id; });
           // Exact reverse of the restore's accounting effect, not a fresh
           // delete that might subtract a different share of a historical row.
@@ -6940,6 +7125,7 @@
   function detectRecurring(txns, plans, todayISOStr) {
     var out = [];
     if (!txns || !txns.length) return out;
+    txns=splitLogicalRows(txns);
     var today = String(todayISOStr || todayISO());
     // v73.29: the window is derived from the `today` ARG (not the wall clock) —
     // the param was previously dead (the window always used new Date()), so a
@@ -7260,8 +7446,9 @@
   }
   function setAddMode(m) {
     var previousMode = addMode;
+    if (editingTxn && splitPairOf(editingTxn) && m!=='spend') return;
     addMode = m === 'prepay' ? 'prepay' : (m === 'salary' || m === 'moneyin' ? 'moneyin' : 'spend');
-    if (previousMode !== addMode) resetAutoCategory(); // v73.8: the visible third direction (the v72.45 'salary' mode is its hidden coach-chip entry — both land on the same tab)
+    if (previousMode !== addMode) { resetAutoCategory(); resetSplitFunding(); } // v73.8: the visible third direction (the v72.45 'salary' mode is its hidden coach-chip entry — both land on the same tab)
     var sb = byId('addModeSpend'), pb = byId('addModePrepay'), mb = byId('addModeMoneyin');
     if (sb) sb.className = 'amb' + (addMode === 'spend' ? ' on' : '');
     if (pb) pb.className = 'amb' + (addMode === 'prepay' ? ' on' : '');
@@ -7336,7 +7523,7 @@
     };
   }
   function prefillAdd(amt, dateISO, note, accValue, mode) {
-    resetAutoCategory();
+    resetSplitFunding(); resetAutoCategory();
     setAddMode(mode || 'spend');
     var a = byId('f_amount'), dt = byId('f_date'), n = byId('f_note');
     if (a) a.value = amt != null ? String(amt) : '';
@@ -7366,6 +7553,74 @@
   // tapping a linked chip unlinks. Submitting stores the ref on the txn.
   var planLinkSug = null; // the live suggestion (null when none)
   var planAdjustScope = 'partial', planAdjustKey = '';
+  var splitDraft=null;
+  function splitMainRaw(){var a=byId('f_account');return a&&a.value||'CASH::Cash';}
+  function splitTotal(){var a=byId('f_amount');return a?evalExpr(String(a.value||'')):null;}
+  function splitEligible(){
+    var a=byId('f_account');
+    return addMode==='spend'&&(!editingTxn||!!splitPairOf(editingTxn))&&a&&a.options&&a.options.length>1;
+  }
+  function splitRawFor(t){return (t.kind==='card_charge'?'CARD':'CASH')+'::'+t.account;}
+  function splitPartsNow(){return splitDraft?splitFundingParts(splitTotal(),splitMainRaw(),splitDraft.raw,splitDraft.amount):null;}
+  function splitAccountExists(raw){
+    var a=byId('f_account');if(!a||!a.options)return false;
+    return Array.from(a.options).some(function(o){return o.value===raw;});
+  }
+  function renderSplitFunding(){
+    var el=byId('splitFundingPrompt'),hint=byId('amtHint'),slot=byId('planLinkSlot');
+    if(!el)return;
+    var eligible=splitEligible(),valid=Number(splitTotal())>0, show=!!(eligible&&(valid||splitDraft));
+    if(slot&&slot.classList)slot.classList.toggle('split-funding',!!eligible);
+    el.hidden=!show;el.classList.remove('invalid');
+    if(hint&&hint.style)hint.style.visibility=show?'hidden':'';
+    if(!show)return;
+    var parts=splitPartsNow();
+    if(splitDraft&&(!parts||!splitAccountExists(splitDraft.raw))){
+      el.textContent='Review funding split';el.classList.add('invalid');
+    }else if(parts){
+      el.textContent=parts.main.account+' '+money(parts.main.amount).replace('PHP ','₱')+' · '+parts.other.account+' '+money(parts.other.amount).replace('PHP ','₱');
+    }else el.textContent='Use another funding source?';
+  }
+  function closeSplitFunding(focus){
+    var o=byId('splitFundingOverlay');if(o)o.hidden=true;
+    if(focus&&byId('splitFundingPrompt'))byId('splitFundingPrompt').focus();
+  }
+  function resetSplitFunding(){splitDraft=null;closeSplitFunding(false);renderSplitFunding();}
+  function renderSplitFundingOverlay(){
+    var raw=byId('splitFundingAccount').value, amount=evalExpr(String(byId('splitFundingAmount').value||''));
+    var total=r2(Number(splitTotal())||0),parts=splitFundingParts(total,splitMainRaw(),raw,amount);
+    var main=splitMainRaw().split('::').slice(1).join('::');
+    byId('splitFundingMainName').textContent=main;
+    byId('splitFundingRemainder').textContent=parts?money(parts.main.amount):'—';
+    byId('splitFundingTotal').textContent=money(total)+(parts?' ✓':'');
+    byId('splitFundingApply').disabled=!parts;
+    byId('splitFundingError').textContent=parts||!byId('splitFundingAmount').value?'':'Enter an amount smaller than the total, from a different account.';
+    return parts;
+  }
+  function openSplitFunding(){
+    if(!splitEligible()||!(splitTotal()>0))return;
+    var sel=byId('splitFundingAccount'),a=byId('f_account'),main=splitMainRaw();
+    sel.innerHTML='';
+    Array.from(a.options).filter(function(o){return o.value&&o.value!==main;}).forEach(function(o){
+      var opt=document.createElement('option');opt.value=o.value;opt.textContent=o.textContent;sel.appendChild(opt);
+    });
+    if(splitDraft&&splitDraft.raw!==main&&splitAccountExists(splitDraft.raw))sel.value=splitDraft.raw;
+    byId('splitFundingAmount').value=splitDraft?String(splitDraft.amount):'';
+    byId('splitFundingClear').hidden=!(splitDraft&&!editingTxn);
+    byId('splitFundingOverlay').hidden=false;renderSplitFundingOverlay();
+    try{sel.focus({preventScroll:true});}catch(e){}
+  }
+  function bindSplitFunding(){
+    var prompt=byId('splitFundingPrompt');if(!prompt)return;
+    prompt.onclick=openSplitFunding;
+    byId('splitFundingClose').onclick=function(){closeSplitFunding(true);};
+    byId('splitFundingOverlay').onclick=function(e){if(e.target===this)closeSplitFunding(true);};
+    byId('splitFundingOverlay').addEventListener('keydown',function(e){if(e.key==='Escape'){e.stopPropagation();closeSplitFunding(true);}});
+    byId('splitFundingAccount').onchange=renderSplitFundingOverlay;
+    byId('splitFundingAmount').oninput=renderSplitFundingOverlay;
+    byId('splitFundingApply').onclick=function(){var parts=renderSplitFundingOverlay();if(!parts)return;splitDraft={raw:byId('splitFundingAccount').value,amount:parts.other.amount};closeSplitFunding(true);renderSplitFunding();};
+    byId('splitFundingClear').onclick=function(){if(!editingTxn){resetSplitFunding();closeSplitFunding(true);}};
+  }
   // v75.43: the "Quick sums work" hint retires once a quick sum was used (the line keeps its height)
   var QS_LS = 'fin.qs.used.v1';
   function qsSeen(raw) {
@@ -7423,6 +7678,7 @@
     row.hidden=!ref;
     if (slot && slot.classList) slot.classList.toggle('has-link',!!ref);
     if (ahint && ahint.style) ahint.style.display=ref?'none':'';
+    renderSplitFunding();
     if (!ref) { updatePlanAdjustment(null); return; }
     row.className='pl-linkrow'+(linked?' linked':'');
     el.className='plchip'+(linked?' linked':'');
@@ -15069,6 +15325,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       if (t.cashback === true) r.cashback = true;
       if (t.recordOnly === true) r.recordOnly = true; // v74.15
       if (typeof t.xfer === 'string' && t.xfer && (t.kind === 'cash_in' || t.kind === 'cash_out')) r.xfer = t.xfer.slice(0, 40); // v75.43: a move leg survives import + sync
+      if (typeof t.splitGroup==='string' && t.splitGroup && /^(main|other)$/.test(t.splitRole) && /^(cash_out|card_charge)$/.test(r.kind)) {
+        r.splitGroup=t.splitGroup.slice(0,64);r.splitRole=t.splitRole;
+      }
       if (t.salary === true) r.salary = true; // v74.78: the salary chip's flag survived nothing but local edits — an import dropped it
       if (r.kind === 'cash_in' && !t.xfer && validSalaryCycle(t.salaryCycle)) { r.salaryCycle = t.salaryCycle; r.salary = true; }
       if (t.cycle === 'next') r.cycle = 'next'; // v74.79: the 'moved to the next bill' tag survives an import // v74.79: the card-charge NEXT CYCLE tag ("survives export/import" — the sanitizer dropped it)
@@ -16102,12 +16361,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.29, live: new Date(2026, 11, 27, 13, 2) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.30, live: new Date(2026, 11, 27, 13, 18) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.30': ['Log split-funded expenses from the amount hint without moving the Add sheet. The secondary amount leaves its selected account; the main source covers the remainder. Ledger groups both shares into one expense.'],
     '76.29': ['Removed the decorative status chip from the top-right of the Home hero. Free Cash, salary notes, actual upcoming dues, card warnings and all calculations are unchanged.'],
     '76.28': ['Plans now starts with its three views and a compact Add plan toolbar instead of the large summary card. Upcoming and paid dues are grouped, savings pots have an open grid, and All plans has simpler filters and grouped rows. Existing plan math, records and actions are unchanged.'],
     '76.27': ['Ledger now calls its list Transactions, since it includes expenses, income, transfers and adjustments. The Ledger tab, filters and records are unchanged.'],
@@ -18262,6 +18522,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     exportOwedSoa: exportOwedSoa, // v72.48: the per-person SOA download (smoke drives it)
     owedSplit: owedSplit, // v72.49: the mine/theirs/total split (smoke drives the table)
     shellNotesFor: shellNotesFor, // v72.29: the What's-new notes for a version (smoke drives it)
+    splitFundingParts:splitFundingParts,addSplitExpense:addSplitExpense,editSplitExpense:editSplitExpense,splitPairOf:splitPairOf,
     addSheetKind: addSheetKind, // v72.41: the Add-sheet kind decision (smoke drives it — the submit is DOM-bound)
     seedAccounts: seedAccounts, // v73.52: the Paid-with options (smoke drives the Money-in card list)
     seedPayTo: seedPayTo, // v73.80: the Pay-card "Pay to" options (smoke drives the card list)
@@ -18650,6 +18911,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       (function (b) { b.onclick = function () { setTab(b.getAttribute('data-tab')); }; })(tabBtns[i]);
     }
 
+    bindSplitFunding();
     var form = byId('addForm');
     var addBusy = false; // v74.54: a save in flight (the second tap of a double tap is ignored)
     if (form) form.onsubmit = function (e) {
@@ -18752,12 +19014,28 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       // being edited, its values re-log through saveTxnEdit (same id, Undo
       // restores the ORIGINAL entry); otherwise a plain add.
       var editId = editingTxn ? editingTxn.id : null;
+      var editSplit=editingTxn?splitPairOf(editingTxn):null;
+      var split=splitDraft?splitFundingParts(amount,splitMainRaw(),splitDraft.raw,splitDraft.amount):null;
+      if((splitDraft||editSplit)&&(!split||!splitAccountExists(splitDraft.raw))){alert('Review the split funding amounts and accounts before saving.');return;}
+      if(split&&(!splitEligible()||!splitAccountExists(splitMainRaw()))){alert('Choose two available spending accounts.');return;}
       // v74.54 (stress test #8): an expense dated in the future comes out of
       // today's cash — ask (an upcoming payment belongs in Committed)
       if (!editId && (kind === 'cash_out' || kind === 'card_charge') && String(payload.date || '') > todayISO() &&
           !window.confirm('This is dated ' + fmtDate(payload.date) + ' \u2014 in the future. Logged now, it comes out of your cash today. Log it anyway?\n\n(For a payment that\u2019s coming up, add it as a plan in Committed instead.)')) return;
       // v74.55 (stress test #10 / #11): a charge past the card's limit, or a payment past what it owes, asks first
-      if (!editId && (kind === 'card_charge' || kind === 'card_payment')) {
+      if(split){
+        var snapSplit=effectiveSnap(),checkParts=[split.main,split.other],allowed=true;
+        checkParts.forEach(function(part){
+          if(!allowed||part.kind!=='card_charge')return;
+          var c=((snapSplit&&snapSplit.cards)||[]).find(function(x){return x.name===part.account;});
+          if(!c)return;
+          var existing=editSplit?[editSplit.main,editSplit.other].reduce(function(n,t){return n+(t.kind==='card_charge'&&t.account===part.account?Number(t.amount)||0:0);},0):0;
+          var after=(Number(c.balance)||0)-existing+part.amount,limit=Number(c.limit)||0;
+          if(limit>0&&after>limit+0.004&&!window.confirm('This puts '+c.name+' at '+money(after)+' — over its '+money(limit)+' limit. Log it anyway?'))allowed=false;
+        });
+        if(!allowed)return;
+      }
+      if (!split && !editId && (kind === 'card_charge' || kind === 'card_payment')) {
         var cs55 = effectiveSnap(), cc55 = null;
         ((cs55 && cs55.cards) || []).forEach(function (c) { if (c.name === payload.account) cc55 = c; });
         if (cc55) {
@@ -18773,7 +19051,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       addBusy = true;
       var pendingAdjust = !editId && planAdjustScope!=='partial' && (kind==='cash_out' || kind==='card_charge') && planPaymentPreview(payload.planRef,amount);
       if (planAdjustScope!=='partial' && !editId && (!pendingAdjust || planAdjustmentKey(pendingAdjust)!==planAdjustKey)) { addBusy=false; updatePlanLinkChip(); alert('The planned amount changed. Review the payment again.'); return; }
-      var done = editId ? saveTxnEdit(editId, payload) : addTxn(payload,pendingAdjust?{planAdjustment:planAdjustScope}:undefined);
+      var opts=pendingAdjust?{planAdjustment:planAdjustScope}:undefined;
+      var done = split ? (editSplit?editSplitExpense(editSplit,payload,split):addSplitExpense(payload,split,opts)) : (editId ? saveTxnEdit(editId, payload) : addTxn(payload,opts));
       // v75.43: editing one leg of a move carries the amount, date and note to the other leg
       if (xMate) done = done.then(function () {
         return saveTxnEdit(xMate.id, { date: payload.date, account: xMate.account, kind: xMate.kind, category: xMate.category,
@@ -18784,7 +19063,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         // v73.0: the good moments — salary in, card prepaid — Coach Fin
         // smiles for a beat (the flash reverts to the real mood on its own)
         if (!editId && (kind === 'cash_in' || kind === 'card_payment')) happyMoodFlash(1800);
-        if (editId) exitTxnEdit();
+        resetSplitFunding();if (editId) exitTxnEdit();
         byId('f_amount').value = '';
         addAmtEq(byId('f_amount')); // v74.43: the cleared amount clears its "= ₱…" hint too
         byId('f_category').value = '';
@@ -18928,7 +19207,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     // v73.53: the cashback row follows the Paid-with pick (a card in Money in
     // reveals it; anything else hides it)
     var accEl = byId('f_account');
-    if (accEl) accEl.addEventListener('change', function () { updateCashbackRow(); updateChargeHint(); renderSalaryCoverage(); });
+    if (accEl) accEl.addEventListener('change', function () { updateCashbackRow(); updateChargeHint(); renderSalaryCoverage(); renderSplitFunding(); });
     // v73.17: the plan-link chip — the four fields that feed the
     // suggestion all re-run it (the chip is a SUGGESTION until tapped)
     var catEl = byId('f_category');
@@ -18958,7 +19237,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
 
     wireTestSpend(); tsResetResting(); // v74.00: the "Test a spend" row under the cycle strip (static markup, events wired once)
     var ab = byId('addBtn');
-    if (ab) ab.onclick = function () { state.planLinkRef=null; planAdjustKey=''; planAdjustScope='partial'; setAddMode('spend'); openSheet('addSheet'); updatePlanLinkChip(); };
+    if (ab) ab.onclick = function () { resetSplitFunding();state.planLinkRef=null; planAdjustKey=''; planAdjustScope='partial'; setAddMode('spend'); openSheet('addSheet'); updatePlanLinkChip(); };
     qsHint(); // v75.43 // v72.41: a fresh Add opens in Spend mode
     // v72.41: the Add sheet's direction toggle (Spend / Pay card) — v73.8: + Money in
     var amS = byId('addModeSpend'), amP = byId('addModePrepay'), amM = byId('addModeMoneyin');
