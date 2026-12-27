@@ -7576,13 +7576,21 @@
     if(!show)return;
     var parts=splitPartsNow();
     if(splitDraft&&(!parts||!splitAccountExists(splitDraft.raw))){
-      el.textContent='Review funding split';el.classList.add('invalid');
+      el.textContent='Review funding split \u203a';el.classList.add('invalid');
     }else if(parts){
-      el.textContent=parts.main.account+' '+money(parts.main.amount).replace('PHP ','₱')+' · '+parts.other.account+' '+money(parts.other.amount).replace('PHP ','₱');
-    }else el.textContent='Use another funding source?';
+      el.textContent=parts.main.account+' '+money(parts.main.amount).replace('PHP ','₱')+' · '+parts.other.account+' '+money(parts.other.amount).replace('PHP ','₱')+' \u203a';
+    }else el.textContent='Use another funding source? \u203a';
+  }
+  // Keep the compact split chooser above iOS's on-screen keyboard without moving
+  // the main Add sheet. The viewport listener is inert when the chooser is closed.
+  function layoutSplitFunding(){
+    var o=byId('splitFundingOverlay'),v=window.visualViewport;
+    if(!o||o.hidden||!v)return;
+    o.style.setProperty('--split-keyboard',Math.max(0,window.innerHeight-v.height-v.offsetTop)+'px');
+    o.style.setProperty('--split-viewport',v.height+'px');
   }
   function closeSplitFunding(focus){
-    var o=byId('splitFundingOverlay');if(o)o.hidden=true;
+    var o=byId('splitFundingOverlay');if(o){o.hidden=true;if(o.style&&o.style.removeProperty){o.style.removeProperty('--split-keyboard');o.style.removeProperty('--split-viewport');}}
     if(focus&&byId('splitFundingPrompt'))byId('splitFundingPrompt').focus();
   }
   function resetSplitFunding(){splitDraft=null;closeSplitFunding(false);renderSplitFunding();}
@@ -7591,8 +7599,12 @@
     var total=r2(Number(splitTotal())||0),parts=splitFundingParts(total,splitMainRaw(),raw,amount);
     var main=splitMainRaw().split('::').slice(1).join('::');
     byId('splitFundingMainName').textContent=main;
-    byId('splitFundingRemainder').textContent=parts?money(parts.main.amount):'—';
-    byId('splitFundingTotal').textContent=money(total)+(parts?' ✓':'');
+    byId('splitFundingRemainder').textContent=parts?money(parts.main.amount).replace('PHP ','₱'):'—';
+    byId('splitFundingTotal').textContent=money(total).replace('PHP ','₱');
+    var chips=byId('splitFundingChips');
+    if(chips)Array.from(chips.querySelectorAll('[data-split-account]')).forEach(function(b){
+      var on=b.getAttribute('data-split-account')===raw;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+    });
     byId('splitFundingApply').disabled=!parts;
     byId('splitFundingError').textContent=parts||!byId('splitFundingAmount').value?'':'Enter an amount smaller than the total, from a different account.';
     return parts;
@@ -7607,8 +7619,14 @@
     if(splitDraft&&splitDraft.raw!==main&&splitAccountExists(splitDraft.raw))sel.value=splitDraft.raw;
     byId('splitFundingAmount').value=splitDraft?String(splitDraft.amount):'';
     byId('splitFundingClear').hidden=!(splitDraft&&!editingTxn);
-    byId('splitFundingOverlay').hidden=false;renderSplitFundingOverlay();
-    try{sel.focus({preventScroll:true});}catch(e){}
+    var chips=byId('splitFundingChips');
+    chips.innerHTML='';
+    Array.from(sel.options).forEach(function(o){
+      var b=document.createElement('button');b.type='button';b.className='achip';b.textContent=o.textContent;b.setAttribute('data-split-account',o.value);
+      b.onclick=function(){sel.value=o.value;renderSplitFundingOverlay();};chips.appendChild(b);
+    });
+    byId('splitFundingOverlay').hidden=false;renderSplitFundingOverlay();layoutSplitFunding();
+    try{var chosen=chips.querySelector('.on');if(chosen)chosen.focus({preventScroll:true});}catch(e){}
   }
   function bindSplitFunding(){
     var prompt=byId('splitFundingPrompt');if(!prompt)return;
@@ -7618,6 +7636,10 @@
     byId('splitFundingOverlay').addEventListener('keydown',function(e){if(e.key==='Escape'){e.stopPropagation();closeSplitFunding(true);}});
     byId('splitFundingAccount').onchange=renderSplitFundingOverlay;
     byId('splitFundingAmount').oninput=renderSplitFundingOverlay;
+    byId('splitFundingAmount').addEventListener('keydown',function(e){
+      if(e.key==='Enter'){e.preventDefault();if(!byId('splitFundingApply').disabled)byId('splitFundingApply').click();}
+    });
+    if(window.visualViewport){window.visualViewport.addEventListener('resize',layoutSplitFunding);window.visualViewport.addEventListener('scroll',layoutSplitFunding);}
     byId('splitFundingApply').onclick=function(){var parts=renderSplitFundingOverlay();if(!parts)return;splitDraft={raw:byId('splitFundingAccount').value,amount:parts.other.amount};closeSplitFunding(true);renderSplitFunding();};
     byId('splitFundingClear').onclick=function(){if(!editingTxn){resetSplitFunding();closeSplitFunding(true);}};
   }
@@ -16361,12 +16383,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.30, live: new Date(2026, 11, 27, 13, 18) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.31, live: new Date(2026, 11, 27, 13, 29) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.31': ['Split funding uses the same plain green chevron as Owed, with tappable account chips, one amount field and a compact remainder. No accounting changes.'],
     '76.30': ['Log split-funded expenses from the amount hint without moving the Add sheet. The secondary amount leaves its selected account; the main source covers the remainder. Ledger groups both shares into one expense.'],
     '76.29': ['Removed the decorative status chip from the top-right of the Home hero. Free Cash, salary notes, actual upcoming dues, card warnings and all calculations are unchanged.'],
     '76.28': ['Plans now starts with its three views and a compact Add plan toolbar instead of the large summary card. Upcoming and paid dues are grouped, savings pots have an open grid, and All plans has simpler filters and grouped rows. Existing plan math, records and actions are unchanged.'],

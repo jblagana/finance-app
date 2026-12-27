@@ -23,3 +23,11 @@ assert.equal(ctx.splitLogicalRows([rows[0],{...rows[1],date:'2026-12-28'}]).leng
 ctx.state.txns=[rows[0]];assert.equal(ctx.splitMateOf(rows[0]),null);assert.equal(ctx.splitPairOf(rows[0]),null);
 assert.match(html,/id="splitFundingPrompt"/);assert.match(html,/id="splitFundingOverlay"/);assert.match(html,/id="splitFundingApply"/);
 console.log('Split funding validation, exact cents, mixed cash/card, group membership, and import round trip passed');
+const promptCss=html.match(/#splitFundingPrompt\{([^}]+)\}/)[1];
+assert.match(promptCss,/text-decoration:none/,'same unadorned line as Owed split');
+assert.match(html,/id="splitFundingPrompt" class="oent-half"/,'reuse Owed split control styling');
+assert.match(html,/id="splitFundingChips"/,'account chip row');
+assert.match(html,/id="splitFundingAccount" hidden/,'no iOS native picker nesting');
+assert.doesNotMatch(html,/How much came from the other source\?|Does not save the expense yet\./,'remove redundant explanatory copy');
+assert.match(app,/Use another funding source\? \\u203a/,'Owed-style chevron');
+console.log('Owed-style split prompt and compact overlay markup passed');
