@@ -1804,7 +1804,9 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none} /
 #splitFundingOverlay .split-total{color:var(--mut);font-size:12px;margin:0 0 12px}
 #splitFundingOverlay .split-total b{color:var(--ink);font-weight:700}
 #splitFundingOverlay .split-close{position:absolute;right:16px;top:18px;width:34px;height:34px;border:0;border-radius:10px;background:var(--card2);color:var(--mut)}
-#splitFundingOverlay .split-main{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#splitFundingOverlay .split-main{padding:9px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#splitFundingOverlay .split-main-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+#splitFundingOverlay .split-main-head .split-label{margin:0}
 #splitFundingOverlay .split-main .split-left{flex:1;min-width:0}
 #splitFundingOverlay .split-main small{display:block;color:var(--mut);font-size:11px}
 #splitFundingOverlay .split-main strong{display:block;font-size:14px;overflow-wrap:anywhere}
@@ -2854,7 +2856,7 @@ button.hrest{flex:none;height:30px;min-height:0;width:auto;padding:0 11px;border
     <button type="button" id="splitFundingClose" class="split-close" aria-label="Close split funding">✕</button>
     <h3 id="splitFundingTitle">Split funding</h3>
     <div class="split-total"><b id="splitFundingTotal"></b> total</div>
-    <div class="split-main"><div class="split-left"><small>Main source · remainder</small><strong id="splitFundingMainName"></strong></div><b id="splitFundingRemainder">—</b></div>
+    <div class="split-main"><div class="split-main-head"><span class="split-label" id="splitFundingMainLabel">Main source</span><strong class="sr" id="splitFundingMainName"></strong><b id="splitFundingRemainder">—</b></div><div id="splitFundingMainChips" class="split-account-chips" role="group" aria-labelledby="splitFundingMainLabel"></div></div>
     <span class="split-label" id="splitFundingOtherLabel">Other source</span>
     <select id="splitFundingAccount" hidden aria-hidden="true" tabindex="-1"></select>
     <div id="splitFundingChips" class="split-account-chips" role="group" aria-labelledby="splitFundingOtherLabel"></div>
