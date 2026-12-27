@@ -31,3 +31,9 @@ assert.match(html,/id="splitFundingAccount" hidden/,'no iOS native picker nestin
 assert.doesNotMatch(html,/How much came from the other source\?|Does not save the expense yet\./,'remove redundant explanatory copy');
 assert.match(app,/Use another funding source\? \\u203a/,'Owed-style chevron');
 console.log('Owed-style split prompt and compact overlay markup passed');
+load('splitMainChoice','  function renderSplitFundingOverlay(');
+let choice=ctx.splitMainChoice('CASH::Cash','CARD::Maya CC','CASH::GCash');assert.equal(choice.main,'CASH::GCash');assert.equal(choice.other,'CARD::Maya CC');
+choice=ctx.splitMainChoice('CASH::Cash','CARD::Maya CC','CARD::Maya CC');assert.equal(choice.main,'CARD::Maya CC');assert.equal(choice.other,'CASH::Cash','selecting the other source as main swaps the two');
+assert.match(html,/id="splitFundingMainChips"/);
+assert.match(app,/var parts=renderSplitFundingOverlay\(\);if\(!parts\)return;var mainRaw=splitOverlayMain/,'commit main choice only on Apply');
+console.log('Main and secondary source chip selection, swap and apply guard passed');

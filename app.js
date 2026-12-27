@@ -7554,6 +7554,7 @@
   var planLinkSug = null; // the live suggestion (null when none)
   var planAdjustScope = 'partial', planAdjustKey = '';
   var splitDraft=null;
+  var splitOverlayMain='';
   function splitMainRaw(){var a=byId('f_account');return a&&a.value||'CASH::Cash';}
   function splitTotal(){var a=byId('f_amount');return a?evalExpr(String(a.value||'')):null;}
   function splitEligible(){
@@ -7591,13 +7592,17 @@
   }
   function closeSplitFunding(focus){
     var o=byId('splitFundingOverlay');if(o){o.hidden=true;if(o.style&&o.style.removeProperty){o.style.removeProperty('--split-keyboard');o.style.removeProperty('--split-viewport');}}
+    splitOverlayMain='';
     if(focus&&byId('splitFundingPrompt'))byId('splitFundingPrompt').focus();
   }
   function resetSplitFunding(){splitDraft=null;closeSplitFunding(false);renderSplitFunding();}
+  // Selection in the overlay is a draft; selecting the existing other
+  // source as main swaps the roles, so two-account books remain editable.
+  function splitMainChoice(main,other,next){return {main:next,other:next===other?main:other};}
   function renderSplitFundingOverlay(){
     var raw=byId('splitFundingAccount').value, amount=evalExpr(String(byId('splitFundingAmount').value||''));
-    var total=r2(Number(splitTotal())||0),parts=splitFundingParts(total,splitMainRaw(),raw,amount);
-    var main=splitMainRaw().split('::').slice(1).join('::');
+    var total=r2(Number(splitTotal())||0),parts=splitFundingParts(total,splitOverlayMain,raw,amount);
+    var main=splitOverlayMain.split('::').slice(1).join('::');
     byId('splitFundingMainName').textContent=main;
     byId('splitFundingRemainder').textContent=parts?money(parts.main.amount).replace('PHP ','₱'):'—';
     byId('splitFundingTotal').textContent=money(total).replace('PHP ','₱');
@@ -7605,28 +7610,41 @@
     if(chips)Array.from(chips.querySelectorAll('[data-split-account]')).forEach(function(b){
       var on=b.getAttribute('data-split-account')===raw;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
     });
+    var mainChips=byId('splitFundingMainChips');
+    if(mainChips)Array.from(mainChips.querySelectorAll('[data-split-main]')).forEach(function(b){
+      var on=b.getAttribute('data-split-main')===splitOverlayMain;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+    });
     byId('splitFundingApply').disabled=!parts;
     byId('splitFundingError').textContent=parts||!byId('splitFundingAmount').value?'':'Enter an amount smaller than the total, from a different account.';
     return parts;
   }
-  function openSplitFunding(){
-    if(!splitEligible()||!(splitTotal()>0))return;
-    var sel=byId('splitFundingAccount'),a=byId('f_account'),main=splitMainRaw();
-    sel.innerHTML='';
-    Array.from(a.options).filter(function(o){return o.value&&o.value!==main;}).forEach(function(o){
+  function buildSplitFundingOtherChips(preferred){
+    var sel=byId('splitFundingAccount'),a=byId('f_account'),chips=byId('splitFundingChips');
+    sel.innerHTML='';chips.innerHTML='';
+    Array.from(a.options).filter(function(o){return o.value&&o.value!==splitOverlayMain;}).forEach(function(o){
       var opt=document.createElement('option');opt.value=o.value;opt.textContent=o.textContent;sel.appendChild(opt);
-    });
-    if(splitDraft&&splitDraft.raw!==main&&splitAccountExists(splitDraft.raw))sel.value=splitDraft.raw;
-    byId('splitFundingAmount').value=splitDraft?String(splitDraft.amount):'';
-    byId('splitFundingClear').hidden=!(splitDraft&&!editingTxn);
-    var chips=byId('splitFundingChips');
-    chips.innerHTML='';
-    Array.from(sel.options).forEach(function(o){
       var b=document.createElement('button');b.type='button';b.className='achip';b.textContent=o.textContent;b.setAttribute('data-split-account',o.value);
       b.onclick=function(){sel.value=o.value;renderSplitFundingOverlay();};chips.appendChild(b);
     });
+    if(preferred&&preferred!==splitOverlayMain&&splitAccountExists(preferred))sel.value=preferred;
+  }
+  function openSplitFunding(){
+    if(!splitEligible()||!(splitTotal()>0))return;
+    var sel=byId('splitFundingAccount'),a=byId('f_account'),mainChips=byId('splitFundingMainChips');
+    splitOverlayMain=splitMainRaw();
+    mainChips.innerHTML='';
+    Array.from(a.options).filter(function(o){return o.value;}).forEach(function(o){
+      var b=document.createElement('button');b.type='button';b.className='achip';b.textContent=o.textContent;b.setAttribute('data-split-main',o.value);
+      b.onclick=function(){
+        var next=splitMainChoice(splitOverlayMain,sel.value,o.value);
+        splitOverlayMain=next.main;buildSplitFundingOtherChips(next.other);renderSplitFundingOverlay();
+      };mainChips.appendChild(b);
+    });
+    buildSplitFundingOtherChips(splitDraft&&splitDraft.raw);
+    byId('splitFundingAmount').value=splitDraft?String(splitDraft.amount):'';
+    byId('splitFundingClear').hidden=!(splitDraft&&!editingTxn);
     byId('splitFundingOverlay').hidden=false;renderSplitFundingOverlay();layoutSplitFunding();
-    try{var chosen=chips.querySelector('.on');if(chosen)chosen.focus({preventScroll:true});}catch(e){}
+    try{var chosen=byId('splitFundingChips').querySelector('.on');if(chosen)chosen.focus({preventScroll:true});}catch(e){}
   }
   function bindSplitFunding(){
     var prompt=byId('splitFundingPrompt');if(!prompt)return;
@@ -7640,7 +7658,11 @@
       if(e.key==='Enter'){e.preventDefault();if(!byId('splitFundingApply').disabled)byId('splitFundingApply').click();}
     });
     if(window.visualViewport){window.visualViewport.addEventListener('resize',layoutSplitFunding);window.visualViewport.addEventListener('scroll',layoutSplitFunding);}
-    byId('splitFundingApply').onclick=function(){var parts=renderSplitFundingOverlay();if(!parts)return;splitDraft={raw:byId('splitFundingAccount').value,amount:parts.other.amount};closeSplitFunding(true);renderSplitFunding();};
+    byId('splitFundingApply').onclick=function(){var parts=renderSplitFundingOverlay();if(!parts)return;var mainRaw=splitOverlayMain,otherRaw=byId('splitFundingAccount').value,a=byId('f_account');
+      if(!splitAccountExists(mainRaw)||!splitAccountExists(otherRaw))return;
+      splitDraft={raw:otherRaw,amount:parts.other.amount};a.value=mainRaw;closeSplitFunding(true);
+      a.dispatchEvent(new Event('change',{bubbles:true}));renderAddChips();renderSplitFunding();
+    };
     byId('splitFundingClear').onclick=function(){if(!editingTxn){resetSplitFunding();closeSplitFunding(true);}};
   }
   // v75.43: the "Quick sums work" hint retires once a quick sum was used (the line keeps its height)
@@ -16383,12 +16405,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.31, live: new Date(2026, 11, 27, 13, 29) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.32, live: new Date(2026, 11, 27, 13, 38) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.32': ['Both main and other funding sources are editable with account chips. The main source covers the remainder; selecting the other as main swaps their roles. Apply commits both selections to the Add form, while cancelling leaves the original selection intact.'],
     '76.31': ['Split funding uses the same plain green chevron as Owed, with tappable account chips, one amount field and a compact remainder. No accounting changes.'],
     '76.30': ['Log split-funded expenses from the amount hint without moving the Add sheet. The secondary amount leaves its selected account; the main source covers the remainder. Ledger groups both shares into one expense.'],
     '76.29': ['Removed the decorative status chip from the top-right of the Home hero. Free Cash, salary notes, actual upcoming dues, card warnings and all calculations are unchanged.'],
