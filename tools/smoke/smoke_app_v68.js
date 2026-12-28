@@ -5300,6 +5300,20 @@ waitReady().then(async function (F) {
           ok(!F.cardDueThisCycle(st.base.accounts[0]).manual,'Use auto removes override');
         }
       } finally { put121(old126); }
+      // PART 127: payment from Coach logs today, not the future deadline.
+      console.log('\n== PART 127: Coach card payment entry date ==');
+      var c127={name:'Example card',kind:'card',billing_day:1,due_day:20,value:8000};
+      var t127=F.todayISO(), d127=t127.slice(0,8)+'20';
+      c127.due_bill=F.makeCardBillOverride(c127,[],{},t127,3000);
+      F.prepayRowChip('3000|'+d127+'|20|Example card');
+      var entered127=byIdStub('f_date').value;
+      ok(entered127===t127,'Coach payment defaults to actual current date, not the deadline');
+      var p127={kind:'card_payment',account:'Example card',date:entered127,amount:3000};
+      ok(F.cardDueData(c127,[p127],{},t127,5000).due===0,'full Coach payment clears the manual statement while next-cycle balance remains');
+      p127.amount=1000;
+      ok(F.cardDueData(c127,[p127],{},t127,7000).due===2000,'partial Coach payment leaves only remainder');
+      p127.date=d127;
+      ok(F.cardDueData(c127,[p127],{},t127,7000).due===3000,'explicit future dated payment remains future, not silently counted toward manual due');
       console.log('');
       console.log(fails === 0 ? 'ALL PASS' : fails + ' FAILURES');
       process.exit(fails === 0 ? 0 : 1);
