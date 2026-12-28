@@ -7758,7 +7758,10 @@
     // v73.80: Pay to takes the bare card name (f_payto's values are names,
     // not TYPE::Name) — the payoff lands on that card, funded by whatever
     // Paid with the boss picks.
-    prefillAdd(Number(parts[0]) || 0, parts[1],
+    // A Coach chip logs a payment already made; the scheduled date in the
+    // payload identifies the deadline, not the date money moved. A future
+    // date prevents a manual statement from recognizing that payment today.
+    prefillAdd(Number(parts[0]) || 0, todayISO(),
       'Card prepay (the ' + ordinal(day) + ')' + (card ? ' — ' + card : ''),
       card || null, 'prepay');
   }
@@ -16405,12 +16408,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.32, live: new Date(2026, 11, 27, 13, 38) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.33, live: new Date(2026, 11, 28, 15, 4) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.33': ['Payment chips on Coach use today as the editable transaction date, not the card deadline. A payment logged today clears the manual statement by the amount actually paid; existing Ledger dates are unchanged.'],
     '76.32': ['Both main and other funding sources are editable with account chips. The main source covers the remainder; selecting the other as main swaps their roles. Apply commits both selections to the Add form, while cancelling leaves the original selection intact.'],
     '76.31': ['Split funding uses the same plain green chevron as Owed, with tappable account chips, one amount field and a compact remainder. No accounting changes.'],
     '76.30': ['Log split-funded expenses from the amount hint without moving the Add sheet. The secondary amount leaves its selected account; the main source covers the remainder. Ledger groups both shares into one expense.'],
