@@ -26,6 +26,10 @@ assert.ok(out.includes('Long &lt;note>')&&out.includes('pdpotamt'),'escaped note
 assert.ok(out.includes('pdpotmenu')&&out.includes('data-editp="synthetic-pot"')&&out.includes('data-delp="synthetic-pot"')&&!out.includes('class="pdfoot"'),'management actions confined to header menu');
 assert.ok(out.includes('data-potuse="synthetic-pot"')&&out.includes('data-potextra="synthetic-pot"'),'both primary actions remain');
 assert.ok(/\.pdpotamt\{[^}]*white-space:nowrap/.test(html),'amount stays on one line');
+assert.ok(out.includes('data-potskip="synthetic-pot|2027-01-19"'),'next top-up can be skipped early');
+const nextWas=it.next;it.next=null;it.nextSkip={date:'2027-01-19'};ctx.renderPlanDetail();
+assert.ok(body.innerHTML.includes('Skipped')&&body.innerHTML.includes('data-unskip="synthetic-pot|2027-01-19"')&&!body.innerHTML.includes('data-potskip="synthetic-pot|2027-01-19"'),'early skip shows Undo');
+it.next=nextWas;it.nextSkip=null;
 it.balance=-500;it.held=0;ctx.renderPlanDetail();
 assert.ok(body.innerHTML.includes('Pot balance · shortfall')&&body.innerHTML.includes('first cover the')&&body.innerHTML.includes('₱-500.00'),'shortfall warning remains');
 it.balance=1000;it.held=1000;it.goal=0;it.next=null;ctx.renderPlanDetail();

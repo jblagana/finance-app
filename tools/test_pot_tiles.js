@@ -17,4 +17,13 @@ assert.ok(context.cmPotTile({...it,balance:3000,held:3000,full:true}).includes('
 assert.ok(context.cmPotTile({...it,auto:[{ahead:true,amount:500,date:'2027-01-15'}]}).includes('data-potskip="fake-pot|2027-01-15"'),'future top-up retains its separate Skip action');
 assert.ok(app.includes('q1(\'[data-cmplan]\'')&&app.includes('openPlanDetail(this.getAttribute(\'data-cmplan\'))'),'tile uses existing detail entry point');
 assert.ok(html.includes('grid-template-columns:repeat(2,minmax(0,1fr))')&&app.includes('cmPotTile(it)'),'two-column grid renders tiles');
+const early=context.cmPotTile(it);
+assert.ok(early.includes('data-potskip="fake-pot|2027-01-15"')&&!early.includes('data-unskip'),'next-cycle top-up can be skipped before its cycle starts');
+const skipped=context.cmPotTile({...it,next:null,nextSkip:{date:'2027-01-15'}});
+assert.ok(skipped.includes('2027-01-15 top-up skipped')&&skipped.includes('data-unskip="fake-pot|2027-01-15"')&&!skipped.includes('data-potskip'),'early skip stays visible with Undo');
+const both=context.cmPotTile({...it,auto:[{ahead:true,amount:500,date:'2027-01-10'}]});
+assert.ok(both.includes('data-potskip="fake-pot|2027-01-10"')&&!both.includes('data-potskip="fake-pot|2027-01-15"'),'this cycle\'s top-up is skipped first');
+const fullTile=context.cmPotTile({...it,full:true,next:null,nextSkip:null});
+assert.ok(!fullTile.includes('data-potskip')&&!fullTile.includes('data-unskip'),'full pot has nothing to skip');
+assert.ok(app.includes("q1('[data-unskip]'"),'tile Undo is wired');
 console.log('Committed piggy-bank tile regression passed');
