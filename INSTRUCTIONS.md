@@ -1,3 +1,11 @@
+## 2027-01-02 - Skip a pot's next top-up early
+
+> If all is well merge and ship
+
+Interpretation: A pot's Skip only appeared once the top-up's cycle began, so next cycle's top-ups could not be skipped ahead of time. Add Skip to the next top-up on the pot tile and in the pot sheet, with a visible Undo afterwards. Reuse the existing skip/unskip record. This cycle's top-up still takes priority; full pots offer nothing to skip. No change to past top-ups, balances or records.
+
+Status: v76.34. Pot tile and detail regressions extended; release gates and a local browser check (skip, undo, next-cycle totals) passed.
+
 ## 2026-12-26 - Plans compact layout A
 
 > Remove forst card in plans tab and redesign the rest mockup first

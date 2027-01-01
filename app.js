@@ -6510,11 +6510,11 @@
       // v74.87 (boss: 'Make it automatic'): every date up to the end of THIS cycle that is not skipped and not
       // already confirmed tops the pot up by itself (no ask), capped at the goal — set aside from the cycle's start,
       // like a one-off and like the dues; Skip on that date takes it back. No cycle = up to today.
-      var auto = [], next = null, cdP = cycleData(), cut = cdP && cdP.end > today ? cdP.end : today;
+      var auto = [], next = null, nextSkip = null, cdP = cycleData(), cut = cdP && cdP.end > today ? cdP.end : today;
       potDates(p, cut).forEach(function (d) {
         if (p.potAdds && p.potAdds[d] != null) return;
         var rd = resolveOccurrence(p, d);
-        if (rd && rd.skip) return;
+        if (rd && rd.skip) { if (d > cut && !nextSkip) nextSkip = { date: d }; return; } // v76.34: an early skip stays visible, with Undo
         var a = Number(rd && rd.amount != null ? rd.amount : p.amount) || 0;
         if (goal > 0) a = Math.min(a, r2(goal - bal));
         if (!(a > 0.004)) return;
@@ -6522,10 +6522,10 @@
         auto.push({ date: d, amount: r2(a), ahead: d > today }); bal = r2(bal + a); adds = r2(adds + a);
       });
       var full = goal > 0 && bal >= goal - 0.005;
-      if (full) next = null;
+      if (full) { next = null; nextSkip = null; }
       // Keep the signed balance visible; only positive reserves reduce free cash.
       var heldP = bal > 0 ? bal : 0;
-      out.items.push({ p: p, type: 'pot', added: r2(adds), used: r2(uses), balance: bal, held: heldP, goal: goal, full: full, pending: [], auto: auto, next: next, cut: cut });
+      out.items.push({ p: p, type: 'pot', added: r2(adds), used: r2(uses), balance: bal, held: heldP, goal: goal, full: full, pending: [], auto: auto, next: next, nextSkip: nextSkip, cut: cut });
       out.total += heldP;
     });
     out.total = r2(out.total);
@@ -10911,7 +10911,9 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     var pct = goal > 0 ? Math.max(0, Math.min(100, Math.round((Number(it.held) || 0) / goal * 100))) : 0;
     var aheadQ = (it.auto || []).filter(function (q) { return q.ahead; })[0];
     var autoTxt = it.full ? 'Pot is full — no more top-ups' : (aheadQ ? 'Auto · ' + pesoShort(aheadQ.amount) + ' set aside for ' + dayMonth(aheadQ.date) :
-      (it.next ? 'Auto · next ' + pesoShort(it.next.amount) + ' on ' + dayMonth(it.next.date) : 'Auto top-ups'));
+      (it.next ? 'Auto · next ' + pesoShort(it.next.amount) + ' on ' + dayMonth(it.next.date) : (it.nextSkip ? dayMonth(it.nextSkip.date) + ' top-up skipped' : 'Auto top-ups')));
+    // v76.34: the next cycle's top-up can be skipped (and brought back) before its cycle starts
+    var skipQ = it.full ? null : (aheadQ || it.next), undoQ = !skipQ && !it.full ? it.nextSkip : null;
     var status = amount < 0 ? 'Shortfall' : it.full ? 'Full' : 'In pot';
     var per = { daily: 'daily', weekly: 'weekly', annual: 'yearly' }[p.repeat] || 'monthly';
     var topup = pesoShort(Number(planCurrent(p).amount) || 0) + ' ' + per;
@@ -10921,7 +10923,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
       '<span class="cmpotname">' + esc(name) + '</span><span class="cmpotmeta">' + (goal > 0 ? 'of ' + pesoShort(goal) : 'No goal') + ' · ' + status + '</span>' +
       (goal > 0 ? '<span class="cmpbar" role="progressbar" aria-label="Savings goal progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>' : '') +
       '<span class="cmpotrate">' + topup + '</span></button>' +
-      '<div class="cmpotnext"><span>' + esc(autoTxt) + '</span>' + (aheadQ ? '<button type="button" class="cmbtn g" data-potskip="' + esc(p.id) + '|' + esc(aheadQ.date) + '">Skip</button>' : '') + '</div></div>';
+      '<div class="cmpotnext"><span>' + esc(autoTxt) + '</span>' + (skipQ ? '<button type="button" class="cmbtn g" data-potskip="' + esc(p.id) + '|' + esc(skipQ.date) + '" aria-label="Skip ' + esc(name) + ' top-up on ' + esc(dayMonth(skipQ.date)) + '">Skip</button>' : '') +
+      (undoQ ? '<button type="button" class="cmbtn g" data-unskip="' + esc(p.id) + '|' + esc(undoQ.date) + '" aria-label="Undo skipped ' + esc(name) + ' top-up on ' + esc(dayMonth(undoQ.date)) + '">Undo</button>' : '') + '</div></div>';
   }
   function cmPer(p) {
     // v75.06: the day comes from the series as it is now (a 'this one and after' date change shifts it; a single
@@ -11133,6 +11136,7 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
     q1('[data-cmv]', function () { setCmView(this.getAttribute('data-cmv')); renderPlans(); }); // v74.89
     q1('[data-potadd]', function (e) { if (e && e.stopPropagation) e.stopPropagation(); var a = this.getAttribute('data-potadd').split('|'); potConfirm(a[0], a[1]); });
     q1('[data-potskip]', function (e) { if (e && e.stopPropagation) e.stopPropagation(); var a = this.getAttribute('data-potskip').split('|'); potSkip(a[0], a[1]); });
+    q1('[data-unskip]', function (e) { if (e && e.stopPropagation) e.stopPropagation(); var a = this.getAttribute('data-unskip').split('|'); unskipPlanOccurrence(a[0], a[1]); }); // v76.34
     renderPlanDetail();
   }
   // ---- the plan's sheet ----
@@ -11186,7 +11190,8 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
         (it.balance < 0 ? '<div class="pdnote">No cash held. Repayments and top-ups first cover the ' + amtOf(-it.balance) + ' shortfall.' + (est ? ' ' + est.slice(3) : '') + '</div>' :
           '<div class="pdpotmeta">' + (it.goal > 0 ? '<span>' + pct + '% funded' + est + '</span>' : '') + '<span>Held from free cash</span></div>') +
         '<div class="pdacts"><button type="button" class="act pdgo b" data-potuse="' + esc(p.id) + '">Pay from pot</button><button type="button" class="act ghost" data-potextra="' + esc(p.id) + '">Add extra</button></div></div>';
-      if (it.next) h += '<div class="pdpotgroup pdpotnext"><div><div class="pdpotmut">Next top-up</div><div>' + dayMonth(it.next.date) + ' · Automatic</div></div><b class="goalv pdpotamt">' + amtOf(it.next.amount) + '</b></div>';
+      if (it.next) h += '<div class="pdpotgroup pdpotnext"><div><div class="pdpotmut">Next top-up</div><div>' + dayMonth(it.next.date) + ' · Automatic <button type="button" class="cmlink" data-potskip="' + esc(p.id) + '|' + esc(it.next.date) + '">Skip</button></div></div><b class="goalv pdpotamt">' + amtOf(it.next.amount) + '</b></div>';
+      else if (it.nextSkip) h += '<div class="pdpotgroup pdpotnext"><div><div class="pdpotmut">Next top-up</div><div>' + dayMonth(it.nextSkip.date) + ' · Skipped <button type="button" class="cmlink" data-unskip="' + esc(p.id) + '|' + esc(it.nextSkip.date) + '">Undo</button></div></div><b class="mut pdpotamt">—</b></div>';
       var hist = [];
       Object.keys(p.potAdds || {}).forEach(function (k) { hist.push({ d: /^\d{4}-/.test(k) ? k : '', k: k, t: /^\d{4}-/.test(k) ? 'added' : 'extra added', title: /^\d{4}-/.test(k) ? 'Top-up' : 'Extra added', a: Number(p.potAdds[k]) || 0, s: 1 }); });
       (it.auto || []).forEach(function (q) { hist.push({ d: q.date, t: q.ahead ? 'set aside · auto' : 'added · auto', title: 'Automatic top-up', a: q.amount, s: 1, sk: true }); });
@@ -16408,12 +16413,13 @@ var testSpendAmt = ''; // v74.00: the typed amount (restored across re-renders w
   // build went live. Rendered into both footers (page + Settings sheet) from
   // this one source so they can never drift. Bump SHELL_RELEASE together with
   // the sw.js cache on each release.
-  var SHELL_RELEASE = { v: 76.33, live: new Date(2026, 11, 28, 15, 4) }; // live re-stamped at each push
+  var SHELL_RELEASE = { v: 76.34, live: new Date(2027, 0, 2, 0, 45) }; // live re-stamped at each push
   // v72.29 (user edit: 'add a section in settings on What's new with
   // <version> containing plain word changes'): the plain-wording changes per
   // shell version, shown in Settings for the RUNNING version (the closest
   // older known version as fallback). Add a note for every shell release.
   var SHELL_NOTES = {
+    '76.34': ['Savings pots can skip their next top-up before its cycle starts: tap Skip on the pot in Plans, or inside the pot. Next cycle on Home updates at once, and Undo brings the top-up back. Past top-ups, balances and records are unchanged.'],
     '76.33': ['Payment chips on Coach use today as the editable transaction date, not the card deadline. A payment logged today clears the manual statement by the amount actually paid; existing Ledger dates are unchanged.'],
     '76.32': ['Both main and other funding sources are editable with account chips. The main source covers the remainder; selecting the other as main swaps their roles. Apply commits both selections to the Add form, while cancelling leaves the original selection intact.'],
     '76.31': ['Split funding uses the same plain green chevron as Owed, with tappable account chips, one amount field and a compact remainder. No accounting changes.'],
